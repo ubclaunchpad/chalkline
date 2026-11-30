@@ -13,6 +13,12 @@ flowchart TD
 
 The frontend uses React, strict TypeScript, Tailwind, a design system built with the designers, and `@excalidraw/excalidraw`. Semantic meaning lives in each element's `customData`, for example `{ kind: "database", props: { engine, replicas } }`. The Excalidraw document is the source of truth. Nodes and edges are derived from its elements and bindings when validation or feedback needs a graph.
 
+For container deployments, the Go server also serves the built frontend from
+`FRONTEND_DIR`, so assets, API routes, and WebSockets share one origin. Leaving
+that variable unset preserves the Vite development server workflow. The
+multi-stage application image runs only Go; PostgreSQL remains a separate service.
+See [container build and run instructions](deploy.md).
+
 ## Semantic graph
 
 `deriveGraph(elements)` in `frontend/src/graph/` turns the Excalidraw scene into a graph. It is a pure function with no React or network state, so the scene stays the only board document and the graph is rebuilt whenever it is needed.
