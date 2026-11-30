@@ -44,7 +44,7 @@ Every pull request into `dev` or `main` runs [CI](../.github/workflows/ci.yml) o
 | --- | --- | --- |
 | Frontend | ESLint with type-checked strict rules, `tsc` strict, Prettier, Vitest, production build | Catches type errors, risky patterns, and broken builds before review, and keeps formatting out of review comments. |
 | Server | `gofmt`, `go mod tidy`, `go vet`, `go build`, `go test -race`, application container build | The race detector finds unsafe concurrent access. The container build verifies frontend and server packaging together. |
-| Workflows | [actionlint](https://github.com/rhysd/actionlint) on `.github/workflows` | CI configuration is code too, and a typo there can silently skip a check. |
+| Workflows | [actionlint](https://github.com/rhysd/actionlint) on `.github/workflows`, deployment script tests, Compose validation | Checks workflow syntax and deployment success/failure handling before publishing. |
 
 **Reproduce CI locally.** `make check` runs the code checks on your machine; `make docker-build` runs the additional container build in the server job and requires Docker. You can also run one area's code checks with `make check-web`, `make check-server`, or `make check-workflows`. Run `make fmt` to fix formatting. Install [shellcheck](https://www.shellcheck.net/) (for example `brew install shellcheck`) so your local actionlint also checks the shell scripts inside `run:` steps, as CI does.
 

@@ -10,7 +10,21 @@ RUN bun install --frozen-lockfile
 COPY frontend/ ./
 RUN bun --bun run build
 
-FROM --platform=$BUILDPLATFORM golang:1.25@sha256:699337d620559a59b4a2bb298ad59611e535d2ee755a34cf2d2a98f37578dc80 AS backend
+FROM --platform=$BUILDPLATFORM golang:1.25@sha256:699337d620559a59b4a2bb298ad59611e535d2ee755a34cf2d2a98f37578dc80 AS go-toolchain
+
+# Package the same migration CLI version as make db-migrate. Exclude database
+# drivers we do not use; migrations run explicitly before the app is replaced.
+FROM go-toolchain AS migrations
+ARG TARGETOS
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go install -trimpath -ldflags="-s -w" \
+    -tags='no_clickhouse no_libsql no_mssql no_mysql no_sqlite3 no_vertica no_ydb' \
+    github.com/pressly/goose/v3/cmd/goose@v3.27.0 \
+    && mkdir /out \
+    && find /go/bin -type f -name goose -exec cp {} /out/goose \;
+
+FROM go-toolchain AS backend
 WORKDIR /src/server
 COPY server/go.mod server/go.sum ./
 RUN go mod download
@@ -27,6 +41,8 @@ LABEL org.opencontainers.image.source="https://github.com/ubclaunchpad/chalkline
 WORKDIR /app
 COPY --from=backend /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=backend /out/chalkline /app/chalkline
+COPY --from=migrations /out/goose /app/goose
+COPY server/migrations /app/migrations
 COPY --from=frontend /src/frontend/dist /app/frontend
 ENV PORT=8080 FRONTEND_DIR=/app/frontend
 USER 65532:65532

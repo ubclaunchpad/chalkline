@@ -1,0 +1,61 @@
+name: Publish test image
+
+on:
+  # An explicit test tag lets us publish a feature branch before this workflow
+  # reaches dev. Nothing is published on ordinary branch pushes or PRs.
+  push:
+    tags: ['test-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: checks
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Sign in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build and publish Arm64 image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker buildx build --platform linux/arm64 \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$image:sha-$GITHUB_SHA" \
+            --metadata-file "$RUNNER_TEMP/image-metadata.json" \
+            --push .
+          digest=$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/image-metadata.json")
+          {
+            echo '### Image ready for manual deployment'
+            echo
+            echo "Source commit: $GITHUB_SHA"
+            echo
+            echo 'Run from the matching checkout on the VM:'
+            echo '```sh'
+            echo "sudo ./scripts/deploy.sh $image@$digest"
+            echo '```'
+            echo
+            echo 'For the first release, set the GHCR package visibility to public or configure a read token on the VM.'
+            echo 'This workflow publishes an image; it does not connect to or deploy to the VM.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Sign out
+        if: always()
+        run: docker logout ghcr.io
