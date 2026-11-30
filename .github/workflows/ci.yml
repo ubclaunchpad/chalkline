@@ -75,6 +75,7 @@ jobs:
           cache: false
       - run: make db-migrate
       - run: make check-server
+      - run: make docker-build
 
   workflows:
     name: Workflows (actionlint)
