@@ -141,15 +141,15 @@ describe('cursor sending', () => {
     })
   })
 
-  it('sends at most 15 per second during continuous movement, including trailing updates', () => {
+  it('sends at most 30 per second during continuous movement, including trailing updates', () => {
     const { session, connection } = setup()
     for (let x = 0; x < 1000; x++) {
       session.pointer(point(x))
       vi.advanceTimersByTime(1)
     }
-    expect(connection.send).toHaveBeenCalledTimes(15)
+    expect(connection.send).toHaveBeenCalledTimes(30)
     vi.advanceTimersByTime(CURSOR_INTERVAL_MS)
-    expect(connection.send).toHaveBeenCalledTimes(16)
+    expect(connection.send).toHaveBeenCalledTimes(31)
     expect(connection.send).toHaveBeenLastCalledWith({
       type: 'cursor',
       x: 999,
@@ -157,7 +157,7 @@ describe('cursor sending', () => {
       ...createIdentity('Kathy'),
     })
     vi.advanceTimersByTime(1000)
-    expect(connection.send).toHaveBeenCalledTimes(16)
+    expect(connection.send).toHaveBeenCalledTimes(31)
   })
 
   it('coalesces a burst to its latest position without losing the last movement', () => {
