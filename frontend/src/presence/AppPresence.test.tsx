@@ -170,7 +170,9 @@ describe('App presence integration', () => {
     expect(FakeWebSocket.instances).toHaveLength(1)
     // Cursors are drawn on the next animation frame.
     await waitFor(() => {
-      expect(updateScene).toHaveBeenCalled()
+      expect(updateScene.mock.lastCall?.[0].collaborators.has('remote')).toBe(
+        true,
+      )
     })
 
     const collaborators = updateScene.mock.lastCall?.[0].collaborators

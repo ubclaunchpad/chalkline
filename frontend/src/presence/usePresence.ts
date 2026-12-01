@@ -27,12 +27,20 @@ export function usePresence(
   useEffect(() => {
     if (!connection || !api) return
     let latest: ReadonlyMap<string, Participant> = new Map()
+    let roster = ''
     const glide = createCursorGlide((drawn) => {
       api.updateScene({ collaborators: toCollaborators(latest, drawn) })
     })
     const active = startPresence(connection, identityRef.current, (next) => {
       latest = next
-      setParticipants(next)
+      // Avatars only show who is here; skip re-rendering for cursor moves.
+      const nextRoster = JSON.stringify(
+        [...next].map(([id, { name, color }]) => [id, name, color]),
+      )
+      if (nextRoster !== roster) {
+        roster = nextRoster
+        setParticipants(next)
+      }
       const targets = new Map<string, { x: number; y: number }>()
       for (const [clientId, participant] of next) {
         if (participant.cursor) targets.set(clientId, participant.cursor)
