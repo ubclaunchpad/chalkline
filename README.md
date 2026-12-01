@@ -18,6 +18,8 @@ architecture they created.
   two terms.
 - [Team workflow](docs/workflow.md): Subteam ownership, branches, pull requests,
   reviews, and quality expectations.
+- [Dev database](docs/dev-database.md): How to look at the test site's saved
+  boards.
 - [Coding agent guidance](AGENTS.md): Implementation expectations and agent
   boundaries.
 
