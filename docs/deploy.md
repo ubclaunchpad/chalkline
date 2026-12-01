@@ -91,6 +91,40 @@ Use `sudo` because deployment runs Docker as root. Enable organization SSO for
 the token if required. Publishing uses `GITHUB_TOKEN`, with no personal token or
 SSH key in GitHub Actions.
 
+## Automatic deploys from dev
+
+Every merge into `dev` deploys itself. **Actions → Publish test image** runs CI,
+publishes the image, then its `deploy` job connects to the VM and runs the same
+`scripts/deploy.sh` described below. The job fails, and GitHub emails whoever
+merged, if the deploy script or the public `/healthz` check fails. Deploys run
+one at a time; a newer merge waits for the current one.
+
+How the pieces fit:
+
+- GitHub environment **dev** (only the `dev` branch may use it) holds the secret
+  `DEPLOY_SSH_KEY` and the variables `DEPLOY_HOST` and `DEPLOY_KNOWN_HOSTS`.
+- On the VM, the `deploy` user's key is restricted to one command,
+  `sudo -n /opt/chalkline/bin/auto-deploy`. It cannot open a shell and has no Docker group or
+  other sudo rights.
+- `/opt/chalkline/bin/auto-deploy` is a root-owned copy of
+  `scripts/auto-deploy.sh`. It reads `COMMIT IMAGE@DIGEST` from the job, refuses
+  any commit that is not on `dev` or any image outside
+  `ghcr.io/ubclaunchpad/chalkline`, checks out that commit in
+  `/opt/chalkline/app` (a checkout only automation uses), and runs
+  `scripts/deploy.sh`.
+
+If `scripts/auto-deploy.sh` changes, reinstall it on the VM:
+
+```sh
+sudo install -o root -g root -m 755 scripts/auto-deploy.sh /opt/chalkline/bin/auto-deploy
+```
+
+To rotate the deploy key, generate a new pair, replace the `DEPLOY_SSH_KEY`
+secret, and replace `/home/deploy/.ssh/authorized_keys` with the new public key
+behind the same `restrict,command="sudo -n /opt/chalkline/bin/auto-deploy"`
+prefix. To pause automatic deploys, disable the workflow in Actions or remove
+the secret. The manual steps below still work for `test-*` tags.
+
 ## Publish a version — on your laptop
 
 Start from a committed, clean checkout. Choose a new tag each time:

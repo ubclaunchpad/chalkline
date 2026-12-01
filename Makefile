@@ -69,6 +69,7 @@ check-workflows:
 
 check-deploy:
 	bash -n scripts/deploy.sh
+	bash -n scripts/auto-deploy.sh
 	python3 -m unittest discover -s scripts -p 'test_deploy.py'
 	APP_IMAGE=chalkline:check DATABASE_URL=postgres://unused SITE_ADDRESS=localhost \
 		docker compose --env-file /dev/null -f compose.deploy.yaml config --quiet

@@ -1,9 +1,10 @@
 name: Publish test image
 
 on:
-  # An explicit test tag lets us publish a feature branch before this workflow
-  # reaches dev. Nothing is published on ordinary branch pushes or PRs.
+  # Every merge into dev is published and deployed to the test server. A test-*
+  # tag still publishes any branch for a manual deploy. PRs never publish.
   push:
+    branches: [dev]
     tags: ['test-*']
   workflow_dispatch:
 
@@ -25,6 +26,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      image: ${{ steps.build.outputs.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,6 +38,7 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - name: Build and publish Arm64 image
+        id: build
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           docker buildx build --platform linux/arm64 \
@@ -43,6 +47,7 @@ jobs:
             --metadata-file "$RUNNER_TEMP/image-metadata.json" \
             --push .
           digest=$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/image-metadata.json")
+          echo "image=$image@$digest" >> "$GITHUB_OUTPUT"
           {
             echo '### Image ready for manual deployment'
             echo
@@ -54,8 +59,45 @@ jobs:
             echo '```'
             echo
             echo 'For the first release, set the GHCR package visibility to public or configure a read token on the VM.'
-            echo 'This workflow publishes an image; it does not connect to or deploy to the VM.'
+            echo 'Pushes to dev also deploy this image automatically (see the deploy job).'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Sign out
         if: always()
         run: docker logout ghcr.io
+
+  # Runs only for merges into dev. The deploy key can only run
+  # /opt/chalkline/bin/auto-deploy on the VM (see docs/deploy.md).
+  deploy:
+    needs: publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: dev
+      url: https://${{ vars.DEPLOY_HOST }}/
+    # Deploys run one at a time; a newer merge waits instead of cancelling one midway.
+    concurrency:
+      group: deploy-dev
+      cancel-in-progress: false
+    steps:
+      - name: Deploy to the test server
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          IMAGE: ${{ needs.publish.outputs.image }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s %s\n' "$GITHUB_SHA" "$IMAGE" | ssh -i ~/.ssh/deploy_key \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 \
+            "deploy@$DEPLOY_HOST"
+      - name: Check the public site
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+        run: curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "https://$DEPLOY_HOST/healthz"
+      - name: Remove the deploy key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

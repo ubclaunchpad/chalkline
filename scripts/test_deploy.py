@@ -9,6 +9,8 @@ import unittest
 
 
 SCRIPT = Path(__file__).with_name("deploy.sh")
+AUTO_SCRIPT = Path(__file__).with_name("auto-deploy.sh")
+COMMIT = "c" * 40
 IMAGE = "ghcr.io/ubclaunchpad/chalkline@sha256:" + "a" * 64
 PREVIOUS = "ghcr.io/ubclaunchpad/chalkline@sha256:" + "b" * 64
 
@@ -23,6 +25,7 @@ failure = os.environ.get('FAIL_AT', '')
 if tool == 'git':
     if 'rev-parse' in args: print('c' * 40)
     if 'status' in args and failure == 'dirty': print(' M compose.deploy.yaml')
+    if 'merge-base' in args and failure == 'not-on-dev': sys.exit(1)
 elif tool == 'docker':
     if args[:2] == ['image', 'inspect']:
         print(('d' if failure == 'revision' else 'c') * 40)
@@ -120,6 +123,63 @@ class DeploymentTests(unittest.TestCase):
         self.assertIn("health check failed", result.stderr)
         self.assert_previous_preserved()
         self.assertFalse((self.state / "previous.env").exists())
+
+
+class AutoDeployTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        tools = root / "bin"
+        tools.mkdir()
+        (tools / "git").write_text(STUB)
+        (tools / "git").chmod(0o755)
+        self.checkout = root / "app"
+        (self.checkout / ".git").mkdir(parents=True)
+        (self.checkout / "scripts").mkdir()
+        deploy = self.checkout / "scripts" / "deploy.sh"
+        deploy.write_text('#!/bin/sh\nprintf \'["deploy.sh", "%s"]\\n\' "$1" >> "$COMMAND_LOG"\n')
+        deploy.chmod(0o755)
+        self.log = root / "commands.jsonl"
+        self.env = {
+            **os.environ,
+            "PATH": str(tools) + os.pathsep + os.environ["PATH"],
+            "AUTO_DEPLOY_CHECKOUT": str(self.checkout),
+            "COMMAND_LOG": str(self.log),
+        }
+
+    def run_auto(self, line, failure=""):
+        return subprocess.run(
+            ["bash", str(AUTO_SCRIPT)], input=line,
+            env={**self.env, "FAIL_AT": failure},
+            capture_output=True, text=True,
+        )
+
+    def commands(self):
+        if not self.log.exists():
+            return []
+        return [json.loads(line) for line in self.log.read_text().splitlines()]
+
+    def test_deploys_merged_commit_with_its_image(self):
+        result = self.run_auto(f"{COMMIT} {IMAGE}\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        commands = self.commands()
+        self.assertIn(["git", "-C", str(self.checkout), "checkout", "--quiet", "--force", "--detach", COMMIT], commands)
+        self.assertEqual(commands[-1], ["deploy.sh", IMAGE])
+
+    def test_rejects_bad_input_before_git(self):
+        other_image = "ghcr.io/someone/else@sha256:" + "a" * 64
+        for line in ("", f"{COMMIT}\n", f"abc {IMAGE}\n", f"{COMMIT} {other_image}\n",
+                     f"{COMMIT} {IMAGE} extra\n", f"{COMMIT} chalkline:latest\n"):
+            with self.subTest(line=line):
+                self.assertNotEqual(self.run_auto(line).returncode, 0)
+                self.assertEqual(self.commands(), [])
+
+    def test_refuses_commit_not_on_dev(self):
+        result = self.run_auto(f"{COMMIT} {IMAGE}\n", failure="not-on-dev")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not on dev", result.stderr)
+        self.assertFalse(any(cmd[0] == "deploy.sh" or "checkout" in cmd for cmd in self.commands()))
 
 
 if __name__ == "__main__":
