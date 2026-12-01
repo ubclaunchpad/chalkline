@@ -18,6 +18,8 @@ architecture they created.
   two terms.
 - [Team workflow](docs/workflow.md): Subteam ownership, branches, pull requests,
   reviews, and quality expectations.
+- [Dev database](docs/dev-database.md): How to look at the test site's saved
+  boards.
 - [Coding agent guidance](AGENTS.md): Implementation expectations and agent
   boundaries.
 
@@ -43,25 +45,23 @@ to the server, so frontend code can use same-origin URLs.
 
 ### Database
 
-Copy `.env.example` to `.env`, then:
+**Local (for development).** The server needs a running Postgres. Copy
+`.env.example` to `.env`, then:
 
-- `make db-up` starts the local Postgres container.
-- `make db-migrate` applies the migrations in `server/migrations/` to
-  `DATABASE_URL` using [goose](https://github.com/pressly/goose). Running it
-  again is safe; applied migrations are skipped.
-- `make db-down` stops the container. Data persists in a Docker volume.
+- `make db-up` starts a local Postgres container. Data persists in a Docker
+  volume.
+- `make db-migrate` applies `server/migrations/` with
+  [goose](https://github.com/pressly/goose). Safe to rerun.
+- `make db-down` stops the container.
 
-The server requires `DATABASE_URL` and a reachable PostgreSQL database. Apply
-migrations before starting `make dev`. Accepted edits are flushed to the operation
-log every 250 ms; dirty boards get a checkpoint every 30 seconds, with a final
-flush and checkpoint attempt when everyone leaves. See the failure and recovery
-contract in [Architecture](docs/architecture.md#storage-contract).
+Run `make db-migrate` before `make dev`. Persistence tests use `DATABASE_URL`
+and skip when it's unset; to test against a separate database, run
+`make DATABASE_URL='<test connection string>' check-server`. How boards are
+saved and recovered: [Architecture](docs/architecture.md#storage-contract).
 
-Store and WebSocket persistence tests run against `DATABASE_URL`; they skip when
-it is unset. CI provisions PostgreSQL and applies migrations before server tests.
-For an isolated database, pass a command-line Make override, for example
-`make DATABASE_URL='<test connection string>' check-server`, so `.env` cannot
-override the selection. Browser snapshot rendering remains #51 work.
+**Dev (on Azure).** The test site
+(https://chalkline-test.canadacentral.cloudapp.azure.com) has its own Postgres
+on the server. To look at it, see [Dev database](docs/dev-database.md).
 
 ### Checks
 
