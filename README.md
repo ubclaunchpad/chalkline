@@ -18,6 +18,8 @@ architecture they created.
   two terms.
 - [Team workflow](docs/workflow.md): Subteam ownership, branches, pull requests,
   reviews, and quality expectations.
+- [Dev database](docs/dev-database.md): How to look at the test site's saved
+  boards.
 - [Coding agent guidance](AGENTS.md): Implementation expectations and agent
   boundaries.
 
@@ -27,10 +29,12 @@ from the experience and enjoy building the project together.
 ## Run it locally
 
 You need Bun 1.3.4, Go 1.25, and Docker (only for the database). From the
-repository root:
+repository root, first copy `.env.example` to `.env`, then:
 
 ```sh
 make install
+make db-up
+make db-migrate
 make dev
 ```
 
@@ -41,17 +45,23 @@ to the server, so frontend code can use same-origin URLs.
 
 ### Database
 
-Copy `.env.example` to `.env`, then:
+**Local (for development).** The server needs a running Postgres. Copy
+`.env.example` to `.env`, then:
 
-- `make db-up` starts the local Postgres container.
-- `make db-migrate` applies the migrations in `server/migrations/` to
-  `DATABASE_URL` using [goose](https://github.com/pressly/goose). Running it
-  again is safe; applied migrations are skipped.
-- `make db-down` stops the container. Data persists in a Docker volume.
+- `make db-up` starts a local Postgres container. Data persists in a Docker
+  volume.
+- `make db-migrate` applies `server/migrations/` with
+  [goose](https://github.com/pressly/goose). Safe to rerun.
+- `make db-down` stops the container.
 
-The server does not connect to the database yet. The store's integration tests
-run against `DATABASE_URL` after `make db-up && make db-migrate`, and are
-skipped when it isn't set.
+Run `make db-migrate` before `make dev`. Persistence tests use `DATABASE_URL`
+and skip when it's unset; to test against a separate database, run
+`make DATABASE_URL='<test connection string>' check-server`. How boards are
+saved and recovered: [Architecture](docs/architecture.md#storage-contract).
+
+**Dev (on Azure).** The test site
+(https://chalkline-test.canadacentral.cloudapp.azure.com) has its own Postgres
+on the server. To look at it, see [Dev database](docs/dev-database.md).
 
 ### Checks
 
