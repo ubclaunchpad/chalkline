@@ -120,7 +120,12 @@ function BoardCanvas() {
             handleSceneChange(elements)
             panel.onSceneChange(elements, appState)
           }}
-          initialData={{ appState: { viewBackgroundColor: 'transparent' } }}
+          initialData={{
+            appState: {
+              viewBackgroundColor: 'transparent',
+              exportBackground: false,
+            },
+          }}
           UIOptions={{ canvasActions: { changeViewBackgroundColor: false } }}
         />
         <FloatingToolbar
