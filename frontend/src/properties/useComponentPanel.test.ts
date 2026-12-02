@@ -64,12 +64,14 @@ const box = ({
   customData,
   x = 0,
   version = 1,
+  versionNonce = 1,
   labelId = null,
 }: {
   id: string
   customData?: Record<string, unknown>
   x?: number
   version?: number
+  versionNonce?: number
   labelId?: string | null
 }): RectangleElement => ({
   ...base,
@@ -77,6 +79,7 @@ const box = ({
   type: 'rectangle',
   x,
   version,
+  versionNonce,
   index: `a-${id}` as RectangleElement['index'],
   boundElements: labelId ? [{ id: labelId, type: 'text' }] : null,
   customData,
@@ -184,7 +187,7 @@ describe('useComponentPanel selection', () => {
     const { result } = renderPanel(fakeApi(board), ['db'])
 
     expect(result.current.selection).toMatchObject({
-      elementKey: 'db-1',
+      elementKey: 'db-1-1',
       data: database,
     })
   })
@@ -224,8 +227,28 @@ describe('useComponentPanel selection', () => {
 
     expect(hook.result.current.selection).not.toBe(first)
     expect(hook.result.current.selection).toMatchObject({
-      elementKey: 'db-2',
+      elementKey: 'db-2-1',
       data: { props: { engine: 'MySQL' } },
+    })
+  })
+
+  it('refreshes when a tied save loses to the same version', () => {
+    // Both users saved version 1 → 2; the lower versionNonce wins.
+    const withReplicas = (replicas: number, versionNonce: number) =>
+      box({
+        id: 'db',
+        customData: { ...database, props: { ...database.props, replicas } },
+        labelId: 'db-label',
+        version: 2,
+        versionNonce,
+      })
+    const hook = renderPanel(fakeApi(board), ['db'])
+
+    select(hook, ['db'], [withReplicas(3, 50), dbLabel, cacheBox, plainBox])
+    select(hook, ['db'], [withReplicas(4, 20), dbLabel, cacheBox, plainBox])
+
+    expect(hook.result.current.selection?.data.props).toMatchObject({
+      replicas: 4,
     })
   })
 })
