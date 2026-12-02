@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import type { OrderedExcalidrawElement } from '@excalidraw/excalidraw/element/types'
-import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
+import type {
+  ExcalidrawImperativeAPI,
+  ExcalidrawProps,
+} from '@excalidraw/excalidraw/types'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -14,6 +17,7 @@ interface MockExcalidrawProps {
     appState: { selectedElementIds: Readonly<Record<string, true>> },
   ) => void
   theme?: 'dark' | 'light'
+  initialData?: ExcalidrawProps['initialData']
   viewModeEnabled?: boolean
 }
 
@@ -154,6 +158,14 @@ describe('App scene synchronization', () => {
     expect(screen.queryByRole('button', { name: /share/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /export/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /theme/i })).toBeNull()
+  })
+
+  it('starts with a transparent board canvas and a transparent image export', () => {
+    render(<App />)
+
+    expect(mockExcalidraw.props?.initialData).toMatchObject({
+      appState: { viewBackgroundColor: 'transparent', exportBackground: false },
+    })
   })
 
   it('keeps the same editor scene when the component panel is toggled', () => {

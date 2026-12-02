@@ -66,6 +66,12 @@ Feature: Component property panel
     When another user changes Replicas to 4
     Then Replicas shows 4 with no error
 
+  Scenario: Losing a tied save
+    Given another user and I have the same database selected
+    When we both change Replicas at nearly the same time
+    And the room keeps the other user's value
+    Then my panel shows the other user's value without reselecting
+
   Scenario: Selecting another component
     Given I have typed in the panel without saving
     When I select a different component
@@ -84,6 +90,7 @@ Feature: Component property panel
 | Someone else edits a different field | `PropertyPanel.test.tsx`, `useComponentPanel.test.ts` |
 | Someone else edits the field I am typing in | `PropertyPanel.test.tsx` |
 | Someone else fixes a field that shows an error | `panelErrors.test.ts`, `useComponentPanel.test.ts` |
+| Losing a tied save | `useComponentPanel.test.ts` |
 | Selecting another component | `PropertyPanel.test.tsx`, `useComponentPanel.test.ts` |
 
 The two-window run (one browser window per user) is still a manual check.
