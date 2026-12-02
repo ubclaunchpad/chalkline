@@ -170,6 +170,28 @@ describe('createSceneSyncController', () => {
     expect(sync.sent).toEqual([])
   })
 
+  it(
+    'does not resend a change the server rejected (#74: no resend loop on ' +
+      'board_full)',
+    () => {
+      const element = rectangle({ id: 'shape' })
+      const sync = setup([])
+
+      sync.controller.onSceneChange([element])
+      vi.advanceTimersByTime(SCENE_SEND_INTERVAL_MS)
+      expect(sync.sent).toEqual([[element]])
+
+      // Simulates Excalidraw calling onChange again (e.g. an unrelated
+      // re-render) after the server rejected this element with board_full.
+      // previousVersions already reflects this element's version regardless
+      // of server acceptance, so it must not be queued again.
+      sync.controller.onSceneChange([element])
+      vi.advanceTimersByTime(SCENE_SEND_INTERVAL_MS)
+
+      expect(sync.sent).toEqual([[element]])
+    },
+  )
+
   it('sends a local deletion as a changed element', () => {
     const local = rectangle({ id: 'shape', version: 1 })
     const deletion = rectangle({ id: 'shape', version: 2, isDeleted: true })

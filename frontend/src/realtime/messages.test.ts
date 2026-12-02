@@ -45,7 +45,27 @@ describe('parseServerMessage', () => {
     })
 
     it('parses error', () => {
-      const message = { type: 'error', message: 'message too large' }
+      const message = {
+        type: 'error',
+        code: 'message_too_large',
+        message: 'message too large',
+      }
+      expect(parseServerMessage(JSON.stringify(message))).toEqual(message)
+    })
+
+    it('parses error with elementId and batchId', () => {
+      const message = {
+        type: 'error',
+        code: 'conflict',
+        message: 'same version and versionNonce with different content',
+        elementId: 'shape-1',
+        batchId: 'b1',
+      }
+      expect(parseServerMessage(JSON.stringify(message))).toEqual(message)
+    })
+
+    it('parses error with an unrecognized code', () => {
+      const message = { type: 'error', code: 'future_code', message: 'm' }
       expect(parseServerMessage(JSON.stringify(message))).toEqual(message)
     })
 
@@ -111,7 +131,20 @@ describe('parseServerMessage', () => {
         'participants with a duplicate clientId',
         '{"type":"participants","clientIds":["c_1","c_2","c_1"]}',
       ],
-      ['error without message', '{"type":"error"}'],
+      ['error without code', '{"type":"error","message":"m"}'],
+      ['error without message', '{"type":"error","code":"board_full"}'],
+      [
+        'error with a non-string code',
+        '{"type":"error","code":1,"message":"m"}',
+      ],
+      [
+        'error with a non-string elementId',
+        '{"type":"error","code":"conflict","message":"m","elementId":1}',
+      ],
+      [
+        'error with a non-string batchId',
+        '{"type":"error","code":"conflict","message":"m","batchId":1}',
+      ],
     ])('returns null for %s', (_label, text) => {
       expect(parseServerMessage(text)).toBeNull()
     })

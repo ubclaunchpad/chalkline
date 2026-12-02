@@ -9,6 +9,8 @@ import { NameDialog } from './presence/NameDialog'
 import './presence/presence.css'
 import { usePresence } from './presence/usePresence'
 import { BoardConnectionProvider } from './realtime/BoardConnectionProvider'
+
+import { BoardFullWarning } from './realtime/BoardFullWarning'
 import { ConnectionStatus } from './realtime/ConnectionStatus'
 import { useBoardConnection } from './realtime/useBoardConnection'
 import { useSceneSync } from './realtime/useSceneSync'
@@ -47,6 +49,7 @@ function BoardCanvas() {
           theme={DEFAULT_THEME}
         />
         <ConnectionStatus />
+        <BoardFullWarning />
       </div>
       {!identity && (
         <NameDialog
