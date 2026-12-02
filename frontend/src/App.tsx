@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Excalidraw } from '@excalidraw/excalidraw'
+import { CaptureUpdateAction, Excalidraw } from '@excalidraw/excalidraw'
 import '@excalidraw/excalidraw/index.css'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { DEFAULT_THEME } from './design/theme'
@@ -44,6 +44,16 @@ function BoardCanvas() {
       focusCanvas()
     }
   }, [excalidrawApi, focusCanvas, isReturningVisitor])
+  useEffect(() => {
+    // Actions such as Clear canvas restore Excalidraw's opaque default.
+    return excalidrawApi?.onChange((_, { viewBackgroundColor }) => {
+      if (viewBackgroundColor === 'transparent') return
+      excalidrawApi.updateScene({
+        appState: { viewBackgroundColor: 'transparent' },
+        captureUpdate: CaptureUpdateAction.NEVER,
+      })
+    })
+  }, [excalidrawApi])
   const toggleComponents = () => {
     setComponentsOpen((open) => !open)
   }
@@ -98,7 +108,7 @@ function BoardCanvas() {
     >
       <div
         ref={canvasRef}
-        className="relative h-full w-full"
+        className="board-canvas relative h-full w-full"
         onDragOver={onDragOver}
         onDrop={onDrop}
       >
@@ -110,6 +120,13 @@ function BoardCanvas() {
             handleSceneChange(elements)
             panel.onSceneChange(elements, appState)
           }}
+          initialData={{
+            appState: {
+              viewBackgroundColor: 'transparent',
+              exportBackground: false,
+            },
+          }}
+          UIOptions={{ canvasActions: { changeViewBackgroundColor: false } }}
         />
         <FloatingToolbar
           api={excalidrawApi}
