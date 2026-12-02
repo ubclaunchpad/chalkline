@@ -16,6 +16,8 @@ interface PropertyPanelProps {
   data: ComponentData
   // By field: 'name' or a setting key.
   errors: Readonly<Record<string, string>>
+  // True while the board catches up; the inputs can't be edited then.
+  disabled?: boolean
   onChange: (change: ComponentChange) => void
 }
 
@@ -32,6 +34,7 @@ export function PropertyPanel({
   elementId,
   data,
   errors,
+  disabled = false,
   onChange,
 }: PropertyPanelProps) {
   const kind: KindDefinition = CATALOG[data.kind]
@@ -50,33 +53,36 @@ export function PropertyPanel({
         <p className="text-xs text-ink-muted">{kind.description}</p>
       </div>
 
-      {/* Keyed by element, not version, so saves keep focus and drafts. */}
-      <SettingInput
-        key={`${elementId}-name`}
-        id="component-name"
-        setting={nameSetting}
-        value={data.name}
-        error={errors.name}
-        commitDelayMs={NAME_COMMIT_DELAY_MS}
-        onCommit={(value: string | number) => {
-          onChange({ name: String(value) })
-        }}
-      />
+      {/* A disabled fieldset disables every input inside it. */}
+      <fieldset disabled={disabled} className="contents">
+        {/* Keyed by element, not version, so saves keep focus and drafts. */}
+        <SettingInput
+          key={`${elementId}-name`}
+          id="component-name"
+          setting={nameSetting}
+          value={data.name}
+          error={errors.name}
+          commitDelayMs={NAME_COMMIT_DELAY_MS}
+          onCommit={(value: string | number) => {
+            onChange({ name: String(value) })
+          }}
+        />
 
-      {Object.entries(settings).map(
-        ([key, setting]: [string, SettingDefinition]) => (
-          <SettingInput
-            key={`${elementId}-${key}`}
-            id={`component-setting-${key}`}
-            setting={setting}
-            value={props[key]}
-            error={errors[key]}
-            onCommit={(value: string | number) => {
-              onChange({ props: { [key]: value } })
-            }}
-          />
-        ),
-      )}
+        {Object.entries(settings).map(
+          ([key, setting]: [string, SettingDefinition]) => (
+            <SettingInput
+              key={`${elementId}-${key}`}
+              id={`component-setting-${key}`}
+              setting={setting}
+              value={props[key]}
+              error={errors[key]}
+              onCommit={(value: string | number) => {
+                onChange({ props: { [key]: value } })
+              }}
+            />
+          ),
+        )}
+      </fieldset>
     </aside>
   )
 }

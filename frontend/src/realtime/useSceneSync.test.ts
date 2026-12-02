@@ -65,9 +65,6 @@ interface Update {
 
 const setup = (initialElements: readonly OrderedExcalidrawElement[]) => {
   let scene = initialElements
-  let receiveHandler:
-    ((elements: readonly OrderedExcalidrawElement[]) => void) | undefined
-  let unsubscribed = false
   const sent: (readonly OrderedExcalidrawElement[])[] = []
   const updates: Update[] = []
 
@@ -84,13 +81,6 @@ const setup = (initialElements: readonly OrderedExcalidrawElement[]) => {
     send: (elements) => {
       sent.push(elements)
     },
-    subscribe(handler) {
-      receiveHandler = handler
-      return () => {
-        unsubscribed = true
-        receiveHandler = undefined
-      }
-    },
   })
 
   return {
@@ -98,10 +88,12 @@ const setup = (initialElements: readonly OrderedExcalidrawElement[]) => {
     sent,
     updates,
     receive(elements: readonly OrderedExcalidrawElement[]) {
-      receiveHandler?.(elements)
+      controller.applyChange(elements)
+    },
+    receiveSnapshot(elements: readonly OrderedExcalidrawElement[]) {
+      controller.applySnapshot(elements)
     },
     scene: () => scene,
-    unsubscribed: () => unsubscribed,
   }
 }
 
@@ -276,7 +268,7 @@ describe('createSceneSyncController', () => {
     expect(sync.sent).toEqual([])
   })
 
-  it('unsubscribes and cancels pending sends when disposed', () => {
+  it('ignores room data and cancels pending sends when disposed', () => {
     const local = rectangle({ id: 'shape', version: 1 })
     const localEdit = rectangle({ id: 'shape', version: 2 })
     const remote = rectangle({ id: 'remote', version: 1 })
@@ -285,10 +277,130 @@ describe('createSceneSyncController', () => {
     sync.controller.onSceneChange([localEdit])
     sync.controller.dispose()
     sync.receive([remote])
+    sync.receiveSnapshot([remote])
     vi.advanceTimersByTime(SCENE_SEND_INTERVAL_MS)
 
-    expect(sync.unsubscribed()).toBe(true)
     expect(sync.sent).toEqual([])
     expect(sync.updates).toEqual([])
+  })
+})
+
+describe('applySnapshot', () => {
+  it('puts the room board on an empty board outside undo history', () => {
+    const a = rectangle({ id: 'a', index: 'a' })
+    const b = rectangle({ id: 'b', index: 'b' })
+    const sync = setup([])
+
+    sync.receiveSnapshot([a, b])
+
+    expect(sync.updates).toEqual([{ elements: [a, b], captureUpdate: 'NEVER' }])
+  })
+
+  it('sends nothing back after applying it', () => {
+    const a = rectangle({ id: 'a' })
+    const sync = setup([])
+
+    sync.receiveSnapshot([a])
+    sync.controller.onSceneChange(sync.scene())
+    vi.advanceTimersByTime(SCENE_SEND_INTERVAL_MS)
+
+    expect(sync.sent).toEqual([])
+  })
+
+  it('merges into the local board instead of replacing it', () => {
+    const localOnly = rectangle({ id: 'local', index: 'a' })
+    const older = rectangle({ id: 'shared', index: 'b', version: 1 })
+    const newer = rectangle({ id: 'shared', index: 'b', version: 2, x: 9 })
+    const sync = setup([localOnly, older])
+
+    sync.receiveSnapshot([newer])
+
+    expect(sync.scene()).toEqual([localOnly, newer])
+  })
+
+  it('applies an empty snapshot without changing the board', () => {
+    const sync = setup([])
+
+    sync.receiveSnapshot([])
+    vi.advanceTimersByTime(SCENE_SEND_INTERVAL_MS)
+
+    expect(sync.updates).toEqual([])
+    expect(sync.sent).toEqual([])
+  })
+
+  it('resends a local edit that the room missed during a drop', () => {
+    const roomCopy = rectangle({ id: 'shape', version: 1 })
+    // On the local board, but its batch went out while the socket was down,
+    // and send() drops messages then.
+    const lostEdit = rectangle({ id: 'shape', version: 2, x: 40 })
+    const sync = setup([lostEdit])
+
+    sync.receiveSnapshot([roomCopy])
+    vi.advanceTimersByTime(SCENE_SEND_INTERVAL_MS)
+
+    expect(sync.sent).toEqual([[lostEdit]])
+    expect(sync.scene()).toEqual([lostEdit])
+  })
+
+  it('resends a shape the room has never seen', () => {
+    const roomShape = rectangle({ id: 'room', index: 'a' })
+    const newShape = rectangle({ id: 'new', index: 'b' })
+    const sync = setup([newShape])
+
+    sync.receiveSnapshot([roomShape])
+    vi.advanceTimersByTime(SCENE_SEND_INTERVAL_MS)
+
+    expect(sync.sent).toEqual([[newShape]])
+    expect(sync.scene()).toEqual([roomShape, newShape])
+  })
+
+  it('does not bring back a shape the room deleted', () => {
+    const local = rectangle({ id: 'shape', version: 2, x: 5 })
+    const roomDeletion = rectangle({ id: 'shape', version: 3, isDeleted: true })
+    const sync = setup([local])
+
+    sync.receiveSnapshot([roomDeletion])
+    vi.advanceTimersByTime(SCENE_SEND_INTERVAL_MS)
+
+    expect(sync.scene()).toEqual([roomDeletion])
+    expect(sync.sent).toEqual([])
+  })
+
+  it('keeps a local deletion that beats the room and sends it', () => {
+    const roomCopy = rectangle({ id: 'shape', version: 2 })
+    const localDeletion = rectangle({
+      id: 'shape',
+      version: 3,
+      isDeleted: true,
+    })
+    const sync = setup([localDeletion])
+
+    sync.receiveSnapshot([roomCopy])
+    vi.advanceTimersByTime(SCENE_SEND_INTERVAL_MS)
+
+    expect(sync.scene()).toEqual([localDeletion])
+    expect(sync.sent).toEqual([[localDeletion]])
+  })
+
+  it('does not send a shape created and deleted while the room never saw it', () => {
+    const neverShared = rectangle({ id: 'temp', version: 2, isDeleted: true })
+    const sync = setup([neverShared])
+
+    sync.receiveSnapshot([])
+    vi.advanceTimersByTime(SCENE_SEND_INTERVAL_MS)
+
+    expect(sync.sent).toEqual([])
+  })
+
+  it('sends only the local winners, not the whole stale board', () => {
+    const same = rectangle({ id: 'same', index: 'a' })
+    const edited = rectangle({ id: 'edited', index: 'b', version: 2 })
+    const roomEdited = rectangle({ id: 'edited', index: 'b', version: 1 })
+    const sync = setup([same, edited])
+
+    sync.receiveSnapshot([same, roomEdited])
+    vi.advanceTimersByTime(SCENE_SEND_INTERVAL_MS)
+
+    expect(sync.sent).toEqual([[edited]])
   })
 })

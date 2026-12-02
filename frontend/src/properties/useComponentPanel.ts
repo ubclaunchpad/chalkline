@@ -45,7 +45,12 @@ export interface ComponentPanel {
 }
 
 // Tracks the selected component and saves panel changes to the scene.
-export function useComponentPanel(api: PanelApi | null): ComponentPanel {
+// Saves are ignored while `editable` is false (the board is catching up),
+// including a delayed name commit that fires after editing paused.
+export function useComponentPanel(
+  api: PanelApi | null,
+  editable = true,
+): ComponentPanel {
   const [selection, setSelection] = useState<PanelSelection | null>(null)
   const [panelErrors, setPanelErrors] = useState<PanelErrors | null>(null)
 
@@ -80,7 +85,7 @@ export function useComponentPanel(api: PanelApi | null): ComponentPanel {
 
   const save = useCallback(
     (change: ComponentChange) => {
-      if (!api || !selection) {
+      if (!api || !selection || !editable) {
         return
       }
 
@@ -125,7 +130,7 @@ export function useComponentPanel(api: PanelApi | null): ComponentPanel {
         ),
       })
     },
-    [api, selection],
+    [api, editable, selection],
   )
 
   const selectedId: string | undefined = selection?.element.id

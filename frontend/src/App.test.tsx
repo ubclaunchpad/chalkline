@@ -14,6 +14,7 @@ interface MockExcalidrawProps {
     appState: { selectedElementIds: Readonly<Record<string, true>> },
   ) => void
   theme?: 'dark' | 'light'
+  viewModeEnabled?: boolean
 }
 
 const mockExcalidraw = vi.hoisted(() => {
@@ -105,6 +106,13 @@ const rectangle = ({
   link: null,
   locked: false,
 })
+
+// What the server sends on every join: welcome, then the room's board.
+function serverJoins(elements: readonly OrderedExcalidrawElement[] = []) {
+  socket().serverOpens()
+  socket().serverSends({ type: 'welcome', clientId: 'c_me' })
+  socket().serverSends({ type: 'snapshot', elements })
+}
 
 function socket(): FakeWebSocket {
   const connection = FakeWebSocket.instances.at(0)
@@ -207,7 +215,7 @@ describe('App scene synchronization', () => {
     mockExcalidraw.setScene([local])
 
     act(() => {
-      socket().serverOpens()
+      serverJoins()
       mockExcalidraw.props?.onChange?.([local], { selectedElementIds: {} })
       vi.advanceTimersByTime(SCENE_SEND_INTERVAL_MS)
     })
@@ -224,6 +232,7 @@ describe('App scene synchronization', () => {
     render(<App />)
 
     act(() => {
+      serverJoins([local])
       socket().serverSends({
         type: 'change',
         from: 'another-client',
@@ -235,5 +244,67 @@ describe('App scene synchronization', () => {
       elements: [remote],
       captureUpdate: 'NEVER',
     })
+  })
+})
+
+describe('App catch-up', () => {
+  it('shows the board a late joiner receives in the snapshot', () => {
+    const existing = rectangle({ id: 'existing' })
+    render(<App />)
+
+    act(() => {
+      serverJoins([existing])
+    })
+
+    expect(mockExcalidraw.updateScene).toHaveBeenCalledWith({
+      elements: [existing],
+      captureUpdate: 'NEVER',
+    })
+    expect(screen.getByRole('status').textContent).toBe('Connected')
+  })
+
+  it('is read-only until the snapshot is applied', () => {
+    render(<App />)
+    const addButtons = () =>
+      screen.getAllByRole<HTMLButtonElement>('button', { name: /^Add / })
+
+    act(() => {
+      socket().serverOpens()
+      socket().serverSends({ type: 'welcome', clientId: 'c_me' })
+    })
+    expect(mockExcalidraw.props?.viewModeEnabled).toBe(true)
+    expect(addButtons().every((button) => button.disabled)).toBe(true)
+    expect(screen.getByRole('status').textContent).toBe('Catching up…')
+
+    act(() => {
+      socket().serverSends({ type: 'snapshot', elements: [] })
+    })
+    expect(mockExcalidraw.props?.viewModeEnabled).toBe(false)
+    expect(addButtons().every((button) => !button.disabled)).toBe(true)
+  })
+
+  it('does not add a component while catching up', () => {
+    render(<App />)
+    act(() => {
+      socket().serverOpens()
+    })
+
+    fireEvent.click(screen.getAllByRole('button', { name: /^Add / })[0])
+
+    expect(mockExcalidraw.updateScene).not.toHaveBeenCalled()
+  })
+
+  it('goes read-only again while reconnecting', () => {
+    render(<App />)
+    act(() => {
+      serverJoins()
+    })
+
+    act(() => {
+      socket().serverDrops()
+    })
+
+    expect(mockExcalidraw.props?.viewModeEnabled).toBe(true)
+    expect(screen.getByRole('status').textContent).toBe('Reconnecting…')
   })
 })

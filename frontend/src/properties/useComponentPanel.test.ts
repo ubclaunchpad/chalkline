@@ -231,6 +231,19 @@ describe('useComponentPanel selection', () => {
 })
 
 describe('useComponentPanel save', () => {
+  it('saves nothing while the board is catching up', () => {
+    const fake = fakeApi(board)
+    const hook = renderHook(() => useComponentPanel(fake.api, false))
+    select(hook, ['db'])
+
+    act(() => {
+      hook.result.current.save({ props: { engine: 'MySQL' } })
+    })
+
+    expect(fake.updateScene).not.toHaveBeenCalled()
+    expect(hook.result.current.errors).toEqual({})
+  })
+
   it('saves a valid change so scene sync sends only that box', () => {
     const fake = fakeApi(board)
     const { result } = renderPanel(fake, ['db'])
