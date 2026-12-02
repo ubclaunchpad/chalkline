@@ -177,7 +177,10 @@ The browser applies the snapshot on every join and reconnect (#51):
 1. **Read-only until caught up.** The board is editable only after a valid
    `snapshot` from the current socket has been applied. Until then Excalidraw
    is in view mode (panning and zooming still work), and Chalkline's own edits
-   (adding, dropping and saving components) are refused. The status reads
+   are refused: adding or dropping components, the toolbar's drawing tools,
+   and property-panel saves. Image and file drops are stopped before they
+   reach Excalidraw, whose drop handler ignores view mode. A panel value whose
+   save was refused is saved once editing resumes. The status reads
    "Connecting…", "Catching up…", "Connected" or "Reconnecting…". An invalid
    snapshot leaves the board catching up; it never becomes editable from one.
    "Connected" only means caught up; it never means saved.

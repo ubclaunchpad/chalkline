@@ -93,6 +93,27 @@ describe('trackCatchUp readiness', () => {
     ])
   })
 
+  it('still tells every subscriber when one of them throws', () => {
+    const catchUp = trackCatchUp(connection)
+    catchUp.attach(recordingReceiver().receiver)
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined)
+    const seen: BoardReadiness[] = []
+    catchUp.onReadiness(() => {
+      throw new Error('broken subscriber')
+    })
+    catchUp.onReadiness((readiness) => seen.push(readiness))
+
+    serverAccepts(latestSocket())
+    latestSocket().serverSends({ type: 'snapshot', elements: [] })
+
+    expect(seen).toEqual(['catching-up', 'ready'])
+    expect(catchUp.readiness()).toBe('ready')
+    expect(consoleError).toHaveBeenCalledTimes(2)
+    consoleError.mockRestore()
+  })
+
   it('stays catching up when the snapshot is invalid', () => {
     const catchUp = trackCatchUp(connection)
     const { receiver, calls } = recordingReceiver()

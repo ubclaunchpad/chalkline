@@ -361,4 +361,48 @@ describe('SettingInput', () => {
       expect(onCommit).not.toHaveBeenCalled()
     })
   })
+
+  describe('while the board is catching up', () => {
+    const renderBasePath = (onCommit: () => void, disabled: boolean) => (
+      <SettingInput
+        id="basePath"
+        setting={basePath}
+        value="/api"
+        onCommit={onCommit}
+        disabled={disabled}
+      />
+    )
+
+    it('commits a draft left unsaved once editing is allowed again', () => {
+      const onCommit = vi.fn()
+      const { rerender } = render(renderBasePath(onCommit, false))
+      fireEvent.change(screen.getByLabelText('Base path'), {
+        target: { value: '/v2' },
+      })
+
+      // The connection drops before the user leaves the box.
+      rerender(renderBasePath(onCommit, true))
+      expect(onCommit).not.toHaveBeenCalled()
+
+      rerender(renderBasePath(onCommit, false))
+      expect(onCommit).toHaveBeenCalledExactlyOnceWith('/v2')
+    })
+
+    it('commits nothing on re-enable when the draft was not changed', () => {
+      const onCommit = vi.fn()
+      const { rerender } = render(renderBasePath(onCommit, false))
+
+      rerender(renderBasePath(onCommit, true))
+      rerender(renderBasePath(onCommit, false))
+
+      expect(onCommit).not.toHaveBeenCalled()
+    })
+
+    it('does not commit when it first renders enabled', () => {
+      const onCommit = vi.fn()
+      render(renderBasePath(onCommit, false))
+
+      expect(onCommit).not.toHaveBeenCalled()
+    })
+  })
 })

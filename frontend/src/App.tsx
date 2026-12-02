@@ -57,7 +57,10 @@ function BoardCanvas() {
     setComponentsOpen((open) => !open)
   }
   const handleSceneChange = useSceneSync(connection, catchUp, excalidrawApi)
-  const { onDragOver, onDrop } = useCanvasDropHandlers(excalidrawApi, canEdit)
+  const { onDragOver, onDrop, onDropCapture } = useCanvasDropHandlers(
+    excalidrawApi,
+    canEdit,
+  )
   const panel = useComponentPanel(excalidrawApi, canEdit)
   const { participants, onPointerUpdate } = usePresence(
     identity,
@@ -115,6 +118,7 @@ function BoardCanvas() {
         className="relative h-full w-full"
         onDragOver={onDragOver}
         onDrop={onDrop}
+        onDropCapture={onDropCapture}
       >
         <Excalidraw
           excalidrawAPI={setExcalidrawApi}
@@ -130,6 +134,7 @@ function BoardCanvas() {
           api={excalidrawApi}
           componentsOpen={componentsOpen}
           onToggleComponents={toggleComponents}
+          readOnly={!canEdit}
         />
       </div>
       {!identity && (

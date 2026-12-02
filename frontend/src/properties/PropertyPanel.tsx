@@ -63,6 +63,7 @@ export function PropertyPanel({
           value={data.name}
           error={errors.name}
           commitDelayMs={NAME_COMMIT_DELAY_MS}
+          disabled={disabled}
           onCommit={(value: string | number) => {
             onChange({ name: String(value) })
           }}
@@ -76,6 +77,7 @@ export function PropertyPanel({
               setting={setting}
               value={props[key]}
               error={errors[key]}
+              disabled={disabled}
               onCommit={(value: string | number) => {
                 onChange({ props: { [key]: value } })
               }}

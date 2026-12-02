@@ -14,8 +14,10 @@ const api = {} as ExcalidrawImperativeAPI
 // A drag carrying the first catalog kind ('client').
 const dragEvent = () => {
   const preventDefault = vi.fn()
+  const stopPropagation = vi.fn()
   const event = {
     preventDefault,
+    stopPropagation,
     clientX: 10,
     clientY: 20,
     dataTransfer: {
@@ -23,7 +25,7 @@ const dragEvent = () => {
       getData: () => 'client',
     },
   } as unknown as DragEvent
-  return { event, preventDefault }
+  return { event, preventDefault, stopPropagation }
 }
 
 beforeEach(() => {
@@ -53,5 +55,25 @@ describe('useCanvasDropHandlers', () => {
 
     expect(over.preventDefault).not.toHaveBeenCalled()
     expect(addComponentAtViewportPoint).not.toHaveBeenCalled()
+  })
+
+  it('stops any drop, such as an image, from reaching Excalidraw while catching up', () => {
+    const { result } = renderHook(() => useCanvasDropHandlers(api, false))
+    const drop = dragEvent()
+
+    result.current.onDropCapture(drop.event)
+
+    expect(drop.stopPropagation).toHaveBeenCalled()
+    expect(drop.preventDefault).toHaveBeenCalled()
+  })
+
+  it('lets drops through to Excalidraw when the board is editable', () => {
+    const { result } = renderHook(() => useCanvasDropHandlers(api, true))
+    const drop = dragEvent()
+
+    result.current.onDropCapture(drop.event)
+
+    expect(drop.stopPropagation).not.toHaveBeenCalled()
+    expect(drop.preventDefault).not.toHaveBeenCalled()
   })
 })

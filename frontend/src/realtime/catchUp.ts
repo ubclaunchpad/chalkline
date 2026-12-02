@@ -79,7 +79,15 @@ export function trackCatchUp(connection: BoardConnection): BoardCatchUp {
   function setReadiness(next: BoardReadiness) {
     if (next === readiness) return
     readiness = next
-    for (const handler of [...handlers]) handler(next)
+    for (const handler of [...handlers]) {
+      // Like the connection's handlers: one that throws must not keep the
+      // others (such as the editor's read-only switch) from hearing this.
+      try {
+        handler(next)
+      } catch (error) {
+        console.error(error)
+      }
+    }
   }
 
   function deliverSnapshot(to: SceneReceiver, elements: Elements) {
