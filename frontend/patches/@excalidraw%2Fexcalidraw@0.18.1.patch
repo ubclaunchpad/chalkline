@@ -14,3 +14,14 @@
 +var chalklineOriginalClientColor = Tn;
 +Tn = (socketId, collaborator) =>
 +  collaborator?.color?.background ?? chalklineOriginalClientColor(socketId, collaborator);
+--- a/dist/dev/chunk-4FTI6OG3.js
++++ b/dist/dev/chunk-4FTI6OG3.js
+@@ -18312,0 +18313,2 @@
++// Chalkline: draw no grid lines; the board draws its own dot grid (Excalidraw 0.18.1).
++strokeGrid = () => {};
+--- a/dist/prod/chunk-K2UTITRG.js
++++ b/dist/prod/chunk-K2UTITRG.js
+@@ -34,0 +35,3 @@
++
++// Chalkline: draw no grid lines; the board draws its own dot grid (Excalidraw 0.18.1).
++g7 = () => {};

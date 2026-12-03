@@ -41,6 +41,7 @@
   --chalkline-blue-darker: #2d3a53;
 
   --chalkline-color-canvas: #121826;
+  --chalkline-color-grid-dot: #2a3348;
   --chalkline-color-bg: #171e2c;
   --chalkline-color-surface: #1f2839;
   --chalkline-color-surface-raised: #283349;
@@ -67,6 +68,7 @@
   color-scheme: light;
 
   --chalkline-color-canvas: #f2f6fd;
+  --chalkline-color-grid-dot: #c9d2e4;
   --chalkline-color-bg: #ffffff;
   --chalkline-color-surface: #ffffff;
   --chalkline-color-surface-raised: #ecf2fc;

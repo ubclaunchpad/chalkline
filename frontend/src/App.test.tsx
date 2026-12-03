@@ -14,6 +14,19 @@ interface MockExcalidrawProps {
     appState: { selectedElementIds: Readonly<Record<string, true>> },
   ) => void
   theme?: 'dark' | 'light'
+  gridModeEnabled?: boolean
+  onScrollChange?: (
+    scrollX: number,
+    scrollY: number,
+    zoom: { value: number },
+  ) => void
+  initialData?: {
+    appState?: {
+      viewBackgroundColor?: string
+      gridSize?: number
+      gridStep?: number
+    }
+  }
 }
 
 const mockExcalidraw = vi.hoisted(() => {
@@ -148,6 +161,70 @@ describe('App scene synchronization', () => {
     expect(screen.queryByRole('button', { name: /theme/i })).toBeNull()
   })
 
+  it('shows the navy canvas through a snapping grid', () => {
+    render(<App />)
+
+    expect(mockExcalidraw.props?.gridModeEnabled).toBe(true)
+    expect(mockExcalidraw.props?.initialData?.appState).toEqual({
+      // Transparent, so the bg-canvas token shows instead of Excalidraw's
+      // dark-mode inversion of a painted background.
+      viewBackgroundColor: 'transparent',
+      gridSize: 20,
+      gridStep: 1,
+    })
+  })
+
+  it('moves the dot grid with the canvas when it pans and zooms', () => {
+    const { container } = render(<App />)
+    const canvas = container.querySelector<HTMLElement>('.board-canvas')
+    expect(canvas).not.toBeNull()
+
+    act(() => {
+      mockExcalidraw.props?.onScrollChange?.(-35, 12, { value: 2 })
+    })
+
+    expect(canvas?.style.getPropertyValue('--board-grid-size')).toBe('40px')
+    expect(canvas?.style.getPropertyValue('--board-grid-x')).toBe('10px')
+    expect(canvas?.style.getPropertyValue('--board-grid-y')).toBe('24px')
+  })
+
+  it('shows the zoom level Excalidraw reports', () => {
+    render(<App />)
+    expect(screen.getByText('100%')).toBeDefined()
+
+    act(() => {
+      mockExcalidraw.props?.onScrollChange?.(0, 0, { value: 1.5 })
+    })
+
+    expect(screen.getByText('150%')).toBeDefined()
+  })
+
+  it('opens the components panel and focuses it from the empty board', () => {
+    render(<App />)
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Hide components panel' }),
+    )
+    const sidebar = document.getElementById('component-sidebar')
+    expect(sidebar?.parentElement?.hidden).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add component' }))
+
+    expect(sidebar?.parentElement?.hidden).toBe(false)
+    expect(document.activeElement).toBe(
+      screen.getByRole('searchbox', { name: 'Search components' }),
+    )
+  })
+
+  it('focuses the open components panel from the empty board', () => {
+    render(<App />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add component' }))
+
+    expect(document.activeElement).toBe(
+      screen.getByRole('searchbox', { name: 'Search components' }),
+    )
+  })
+
   it('keeps the same editor scene when the component panel is toggled', () => {
     render(<App />)
     const local = rectangle({ id: 'kept' })
@@ -169,19 +246,6 @@ describe('App scene synchronization', () => {
     )
     expect(sidebar?.parentElement?.hidden).toBe(false)
     expect(mockExcalidraw.apiRegistrations).toBe(1)
-  })
-
-  it('returns focus to the component-panel button when the panel closes', () => {
-    render(<App />)
-
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Close components panel' }),
-    )
-
-    const opener = screen.getByRole('button', {
-      name: 'Show components panel',
-    })
-    expect(document.activeElement).toBe(opener)
   })
 
   it('dismisses the component panel with Escape and returns focus', () => {

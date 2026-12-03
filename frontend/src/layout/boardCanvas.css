@@ -1,0 +1,32 @@
+/* Dot grid drawn behind Excalidraw's transparent canvas. useDotGrid sets the
+   position variables so the dots stay on Excalidraw's snapping points as you
+   pan and zoom. Dots stay 2.5px wide at every zoom with a soft 0.5px edge, and
+   are centred --board-dot-radius into each tile, so the tile shifts back by
+   the same amount. */
+.board-canvas {
+  --board-grid-size: 20px;
+  --board-grid-x: 0px;
+  --board-grid-y: 0px;
+  --board-dot-radius: 1.25px;
+
+  background-color: var(--chalkline-color-canvas);
+  background-image: radial-gradient(
+    circle at var(--board-dot-radius) var(--board-dot-radius),
+    var(--chalkline-color-grid-dot) calc(var(--board-dot-radius) - 0.5px),
+    transparent var(--board-dot-radius)
+  );
+  background-size: var(--board-grid-size) var(--board-grid-size);
+  background-position: calc(var(--board-grid-x) - var(--board-dot-radius))
+    calc(var(--board-grid-y) - var(--board-dot-radius));
+}
+
+.board-canvas[data-grid-hidden='true'] {
+  background-image: none;
+}
+
+/* The empty board's arrow points left, at the toolbar's default spot. Once
+   someone moves the toolbar off the left edge it would point at nothing. */
+.board-canvas:has(.floating-toolbar[data-left-edge='false'])
+  .empty-board-arrow {
+  display: none;
+}
