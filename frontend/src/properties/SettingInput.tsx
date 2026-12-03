@@ -1,4 +1,10 @@
-import { useEffect, useEffectEvent, useState, type KeyboardEvent } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react'
 import type { SettingDefinition } from '../catalog/catalog.ts'
 
 interface SettingInputProps {
@@ -9,6 +15,10 @@ interface SettingInputProps {
   onCommit: (value: string | number) => void
   // Also commit this long after typing stops, not only on blur or Enter.
   commitDelayMs?: number
+  // True while the board can't be edited (it is catching up). A commit
+  // attempted then is ignored upstream, so the draft is committed again
+  // when this turns back to false.
+  disabled?: boolean
 }
 
 // Number('') is 0; an empty box should fail as 'must be a number' instead.
@@ -28,6 +38,7 @@ export function SettingInput({
   error,
   onCommit,
   commitDelayMs,
+  disabled = false,
 }: SettingInputProps) {
   // What the user is typing, kept separate from the saved value so that a
   // half-typed number (such as an empty box) is not saved.
@@ -63,6 +74,17 @@ export function SettingInput({
       clearTimeout(timer)
     }
   }, [draft, commitDelayMs])
+
+  // A blur or delayed commit during a disconnect was dropped, but the draft
+  // is still shown; commit it once editing is allowed again. A collaborator's
+  // newer value has already replaced the draft, so it isn't overwritten.
+  const commitAfterEnable = useEffectEvent(commitDraft)
+  const wasDisabled = useRef(disabled)
+  useEffect(() => {
+    const reenabled = wasDisabled.current && !disabled
+    wasDisabled.current = disabled
+    if (reenabled) commitAfterEnable()
+  }, [disabled])
 
   const commitOnEnter = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter') {

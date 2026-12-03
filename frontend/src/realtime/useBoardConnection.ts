@@ -4,6 +4,7 @@ import {
   useContext,
   useSyncExternalStore,
 } from 'react'
+import type { BoardCatchUp, BoardReadiness } from './catchUp'
 import type { BoardConnection, ConnectionStatus } from './connection'
 
 export const DEFAULT_BOARD_ID = 'demo'
@@ -64,5 +65,41 @@ export function useConnectionStatus(): ConnectionStatus {
   return useSyncExternalStore(
     subscribe,
     () => connection?.status() ?? 'connecting',
+  )
+}
+
+export const BoardCatchUpContext = createContext<
+  BoardCatchUp | null | undefined
+>(undefined)
+
+/**
+ * Returns the catch-up tracker for the shared connection, or `null` before
+ * the provider has connected. Throws outside a `BoardConnectionProvider`.
+ */
+export function useBoardCatchUp(): BoardCatchUp | null {
+  const catchUp = useContext(BoardCatchUpContext)
+  if (catchUp === undefined) {
+    throw new Error(
+      'useBoardCatchUp must be used inside BoardConnectionProvider',
+    )
+  }
+  return catchUp
+}
+
+/**
+ * Returns whether the board has caught up with its room, re-rendering when
+ * that changes. Only `ready` means editing is safe. It is `connecting` before
+ * the provider has connected.
+ */
+export function useBoardReadiness(): BoardReadiness {
+  const catchUp = useBoardCatchUp()
+  const subscribe = useCallback(
+    (onChange: () => void) =>
+      catchUp ? catchUp.onReadiness(onChange) : () => undefined,
+    [catchUp],
+  )
+  return useSyncExternalStore(
+    subscribe,
+    () => catchUp?.readiness() ?? 'connecting',
   )
 }

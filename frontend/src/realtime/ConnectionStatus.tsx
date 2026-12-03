@@ -1,27 +1,20 @@
-import { useState } from 'react'
-import type { ConnectionStatus as Status } from './connection'
-import { useConnectionStatus } from './useBoardConnection'
+import type { BoardReadiness } from './catchUp'
+import { useBoardReadiness } from './useBoardConnection'
 
-function appearanceFor(status: Status, hasOpened: boolean) {
-  if (status === 'open') return { label: 'Connected', dot: 'bg-success' }
-  // Before the first open the app is still starting up; after it, live
-  // editing has been lost and is coming back.
-  return hasOpened
-    ? { label: 'Reconnecting…', dot: 'bg-danger' }
-    : { label: 'Connecting…', dot: 'bg-warning' }
+const appearance: Record<BoardReadiness, { label: string; dot: string }> = {
+  connecting: { label: 'Connecting…', dot: 'bg-warning' },
+  'catching-up': { label: 'Catching up…', dot: 'bg-warning' },
+  ready: { label: 'Connected', dot: 'bg-success' },
+  reconnecting: { label: 'Reconnecting…', dot: 'bg-danger' },
 }
 
 /**
- * A compact live-editing status for the product bar. Must be inside a
- * `BoardConnectionProvider`.
+ * A compact live-editing status for the product bar. It shows "Connected"
+ * only once the room's board is on screen, never "Saved": connecting says
+ * nothing about durable saving. Must be inside a `BoardConnectionProvider`.
  */
 export function ConnectionStatus() {
-  const status = useConnectionStatus()
-  const [hasOpened, setHasOpened] = useState(status === 'open')
-  // Remember the first open, so a later drop reads "Reconnecting…".
-  if (status === 'open' && !hasOpened) setHasOpened(true)
-
-  const { label, dot } = appearanceFor(status, hasOpened)
+  const { label, dot } = appearance[useBoardReadiness()]
 
   return (
     <div
