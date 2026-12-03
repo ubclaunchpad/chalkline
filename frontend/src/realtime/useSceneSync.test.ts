@@ -2,8 +2,10 @@ import type { OrderedExcalidrawElement } from '@excalidraw/excalidraw/element/ty
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createSceneSyncController,
+  type EditorLoadApi,
   SCENE_SEND_INTERVAL_MS,
   type SceneSyncApi,
+  whenEditorLoaded,
 } from './useSceneSync'
 
 vi.mock('@excalidraw/excalidraw', () => ({
@@ -402,5 +404,68 @@ describe('applySnapshot', () => {
     vi.advanceTimersByTime(SCENE_SEND_INTERVAL_MS)
 
     expect(sync.sent).toEqual([[edited]])
+  })
+})
+
+describe('whenEditorLoaded', () => {
+  type ChangeListener = Parameters<EditorLoadApi['onChange']>[0]
+
+  const editor = (isLoading: boolean) => {
+    const listeners = new Set<ChangeListener>()
+    const state = { isLoading }
+    const api = {
+      getAppState: () => state,
+      onChange: (listener: ChangeListener) => {
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+        }
+      },
+    } as unknown as EditorLoadApi
+    return {
+      api,
+      listeners,
+      emit(nextLoading: boolean) {
+        state.isLoading = nextLoading
+        for (const listener of [...listeners]) {
+          listener([], state as never, {})
+        }
+      },
+    }
+  }
+
+  it('runs straight away when Excalidraw has already loaded', () => {
+    const callback = vi.fn()
+
+    whenEditorLoaded(editor(false).api, callback)
+
+    expect(callback).toHaveBeenCalledOnce()
+  })
+
+  it('waits for the first change after loading finishes, then stops listening', () => {
+    const fake = editor(true)
+    const callback = vi.fn()
+
+    whenEditorLoaded(fake.api, callback)
+    expect(callback).not.toHaveBeenCalled()
+
+    fake.emit(true)
+    expect(callback).not.toHaveBeenCalled()
+
+    fake.emit(false)
+    fake.emit(false)
+    expect(callback).toHaveBeenCalledOnce()
+    expect(fake.listeners.size).toBe(0)
+  })
+
+  it('never runs once cancelled', () => {
+    const fake = editor(true)
+    const callback = vi.fn()
+
+    whenEditorLoaded(fake.api, callback)()
+    fake.emit(false)
+
+    expect(callback).not.toHaveBeenCalled()
+    expect(fake.listeners.size).toBe(0)
   })
 })

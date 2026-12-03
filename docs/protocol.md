@@ -188,8 +188,11 @@ The browser applies the snapshot on every join and reconnect (#51):
    arrives before Excalidraw has loaded. `trackCatchUp` (`catchUp.ts`) listens
    from the moment the connection is created, holds the snapshot and any later
    changes (merged by the version rule), and hands them to scene sync when it
-   attaches. A held snapshot is dropped with its socket; the next socket sends
-   its own.
+   attaches. Scene sync attaches only once Excalidraw has finished loading
+   (`appState.isLoading` is false): Excalidraw hands out its API earlier, and
+   its load ends by replacing the scene with `initialData`'s elements, which
+   would wipe a snapshot applied before it. A held snapshot is dropped with
+   its socket; the next socket sends its own.
 3. **Merge, never replace.** Scene sync merges the snapshot into the local
    board with `mergeElements`, outside undo history, and doesn't echo the
    applied elements back.
@@ -214,6 +217,7 @@ Scenario: Reloading the page
   Given Alice has shapes on the board
   When Alice reloads the page
   Then Alice sees her shapes again
+  And the status doesn't read "Connected" before her shapes are on screen
 
 Scenario: Reconnecting after other people edited
   Given Alice and Bob are on the same board
@@ -238,7 +242,7 @@ Scenario: A missing or invalid snapshot
 | Scenario | Automated in |
 | --- | --- |
 | Joining a board that already has shapes | `App.test.tsx`, `catchUp.test.ts`; two windows, manual |
-| Reloading the page | `App.test.tsx` (same path as joining); manual |
+| Reloading the page | `App.test.tsx` (including a snapshot that arrives before Excalidraw has loaded), `useSceneSync.test.ts` (`whenEditorLoaded`); manual |
 | Reconnecting after other people edited | `catchUp.test.ts`, `useSceneSync.test.ts`, `App.test.tsx`; manual |
 | An edit waiting to send when the connection dropped | `useSceneSync.test.ts`, `sceneSync.test.ts` (`localWinners`) |
 | A missing or invalid snapshot | `catchUp.test.ts`, `App.test.tsx`, `useCanvasDrop.test.ts`, `useComponentPanel.test.ts` |

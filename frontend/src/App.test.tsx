@@ -29,11 +29,27 @@ const mockExcalidraw = vi.hoisted(() => {
     },
   )
 
+  type ChangeListener = (
+    elements: readonly OrderedExcalidrawElement[],
+    appState: unknown,
+  ) => void
+  const changeListeners = new Set<ChangeListener>()
+  const appState = {
+    activeTool: { type: 'selection' },
+    isLoading: false,
+    viewBackgroundColor: 'transparent',
+  }
+
   return {
     api: {
-      getAppState: () => ({ activeTool: { type: 'selection' } }),
+      getAppState: () => appState,
       getSceneElementsIncludingDeleted: () => scene,
-      onChange: () => () => undefined,
+      onChange: (listener: ChangeListener) => {
+        changeListeners.add(listener)
+        return () => {
+          changeListeners.delete(listener)
+        }
+      },
       onPointerUp: () => () => undefined,
       setActiveTool: () => undefined,
       updateScene,
@@ -43,12 +59,24 @@ const mockExcalidraw = vi.hoisted(() => {
     props: null as MockExcalidrawProps | null,
     reset() {
       scene = []
+      appState.isLoading = false
+      changeListeners.clear()
       this.props = null
       this.apiRegistrations = 0
       updateScene.mockClear()
     },
     setScene(elements: readonly OrderedExcalidrawElement[]) {
       scene = elements
+    },
+    startLoading() {
+      appState.isLoading = true
+    },
+    // Like Excalidraw: loading ends by replacing the scene with initialData's
+    // elements (none), then reporting the change.
+    finishLoading() {
+      scene = []
+      appState.isLoading = false
+      for (const listener of [...changeListeners]) listener(scene, appState)
     },
   }
 })
@@ -304,6 +332,28 @@ describe('App catch-up', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /^Add / })[0])
 
     expect(mockExcalidraw.updateScene).not.toHaveBeenCalled()
+  })
+
+  it('waits for Excalidraw to finish loading before applying the snapshot', () => {
+    const existing = rectangle({ id: 'existing' })
+    mockExcalidraw.startLoading()
+    render(<App />)
+
+    act(() => {
+      serverJoins([existing])
+    })
+    expect(mockExcalidraw.updateScene).not.toHaveBeenCalled()
+    expect(mockExcalidraw.props?.viewModeEnabled).toBe(true)
+    expect(screen.getByRole('status').textContent).toBe('Catching up…')
+
+    act(() => {
+      mockExcalidraw.finishLoading()
+    })
+    expect(mockExcalidraw.api.getSceneElementsIncludingDeleted()).toEqual([
+      existing,
+    ])
+    expect(mockExcalidraw.props?.viewModeEnabled).toBe(false)
+    expect(screen.getByRole('status').textContent).toBe('Connected')
   })
 
   it('goes read-only again while reconnecting', () => {

@@ -146,10 +146,41 @@ export const createSceneSyncController = ({
   }
 }
 
+export type EditorLoadApi = Pick<
+  ExcalidrawImperativeAPI,
+  'getAppState' | 'onChange'
+>
+
+/**
+ * Calls `callback` once Excalidraw has finished loading its initial scene.
+ *
+ * Excalidraw hands out its API before that load finishes, and the load ends
+ * by replacing every element with `initialData`'s (none, here). A board
+ * applied earlier would be wiped while the status already says Connected.
+ *
+ * @returns A function that cancels the wait.
+ */
+export function whenEditorLoaded(
+  api: EditorLoadApi,
+  callback: () => void,
+): () => void {
+  if (!api.getAppState().isLoading) {
+    callback()
+    return () => undefined
+  }
+  // Excalidraw only reports changes once loading is over, but check anyway.
+  const unsubscribe = api.onChange((_elements, appState) => {
+    if (appState.isLoading) return
+    unsubscribe()
+    callback()
+  })
+  return unsubscribe
+}
+
 /**
  * Connects Excalidraw's `onChange` callback to the shared board connection.
  * Room data arrives through `catchUp`, which holds the join snapshot until
- * Excalidraw is ready.
+ * Excalidraw has loaded.
  */
 export const useSceneSync = (
   connection: BoardConnection | null,
@@ -161,17 +192,26 @@ export const useSceneSync = (
   useEffect(() => {
     if (connection === null || catchUp === null || api === null) return
 
-    const controller = createSceneSyncController({
-      api,
-      send: (elements) => {
-        connection.send({ type: 'change', elements })
-      },
+    let controller: SceneSyncController | null = null
+    let detach: (() => void) | null = null
+    // Until Excalidraw has loaded, catchUp holds the snapshot and the board
+    // stays read-only.
+    const cancelWait = whenEditorLoaded(api, () => {
+      const started = createSceneSyncController({
+        api,
+        send: (elements) => {
+          connection.send({ type: 'change', elements })
+        },
+      })
+      controller = started
+      controllerRef.current = started
+      detach = catchUp.attach(started)
     })
-    controllerRef.current = controller
-    const detach = catchUp.attach(controller)
 
     return () => {
-      detach()
+      cancelWait()
+      detach?.()
+      if (controller === null) return
       controller.dispose()
       if (controllerRef.current === controller) {
         controllerRef.current = null
