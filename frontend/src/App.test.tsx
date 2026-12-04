@@ -190,7 +190,7 @@ describe('App scene synchronization', () => {
     render(<App />)
 
     expect(mockExcalidraw.props?.theme).toBe('dark')
-    expect(screen.getByAltText('Chalkline')).toBeDefined()
+    expect(screen.getByRole('img', { name: 'Chalkline' })).toBeDefined()
     expect(screen.getByText('team')).toBeDefined()
     expect(screen.getByRole('status').textContent).toBe('Connecting…')
     expect(screen.queryByRole('button', { name: /share/i })).toBeNull()

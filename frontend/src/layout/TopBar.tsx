@@ -51,7 +51,7 @@ export function TopBar({
         />
       </button>
 
-      <Logo className="h-auto w-20 shrink-0 sm:w-28" />
+      <Logo className="w-20 shrink-0 sm:w-28" />
 
       <div aria-hidden="true" className="h-6 w-px shrink-0 bg-border" />
 
