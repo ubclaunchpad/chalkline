@@ -42,6 +42,7 @@ const mockExcalidraw = vi.hoisted(() => {
 
   return {
     api: {
+      addFiles: () => undefined,
       getAppState: () => appState,
       getSceneElementsIncludingDeleted: () => scene,
       onChange: (listener: ChangeListener) => {
