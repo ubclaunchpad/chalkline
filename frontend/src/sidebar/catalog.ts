@@ -40,23 +40,27 @@ export interface CatalogEntry {
   defaultProps: Record<string, unknown>
 }
 
-// Placeholder colors per kind until design approves real ones (#86).
+// Soft chip colours per kind. Client, API gateway, service, queue and
+// database come from the board mock; the rest are placeholders in the same
+// style until design approves real ones (#86). Excalidraw's dark-theme
+// filter cannot show every colour exactly (see design/canvasColor.ts);
+// catalog.test.ts keeps each within 24/255 per channel of how it shows.
 const KIND_COLORS: Readonly<Record<ComponentKind, string>> = {
-  client: '#868e96',
-  cdn: '#20c997',
-  load_balancer: '#7048e8',
-  api_gateway: '#1098ad',
-  service: '#4dabf7',
-  database: '#f08c00',
-  cache: '#e64980',
-  queue: '#f76707',
-  object_storage: '#37b24d',
-  serverless_function: '#4c6ef5',
-  pubsub: '#be4bdb',
-  auth: '#f03e3e',
-  external_service: '#74b816',
-  scheduler: '#ffd43b',
-  monitoring: '#b197fc',
+  client: '#80a6ee',
+  cdn: '#95d1e2',
+  load_balancer: '#a7b4f2',
+  api_gateway: '#c3a6f2',
+  service: '#7fd3bf',
+  database: '#efbc7e',
+  cache: '#eda3a3',
+  queue: '#eca8d6',
+  object_storage: '#a9d69d',
+  serverless_function: '#d9cfaa',
+  pubsub: '#d8a8e6',
+  auth: '#e6b59f',
+  external_service: '#b6c2d6',
+  scheduler: '#d4c393',
+  monitoring: '#9fd4aa',
 }
 
 // Icons exported from the Figma icon set (#76). Client has web and mobile

@@ -170,7 +170,7 @@ describe('createComponentSkeletons', () => {
     }
 
     expect(name.text).toBe('Database')
-    expect(detail.text).toBe('PostgreSQL · 1 replica')
+    expect(detail.text).toBe('PostgreSQL')
   })
 
   it('numbers the name when "Database" is already on the board', () => {

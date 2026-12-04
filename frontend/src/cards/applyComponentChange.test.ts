@@ -66,7 +66,7 @@ const newCard = () => [
     customData: cardPartData('icon'),
   }),
   text('name', 'name', 'orders'),
-  text('detail', 'detail', 'PostgreSQL · 1 replica'),
+  text('detail', 'detail', 'PostgreSQL'),
 ]
 
 const oldCard = () => [
@@ -96,13 +96,13 @@ describe('applyComponentChange', () => {
 
   it('updates the detail line when a setting changes', () => {
     const result = applyComponentChange(newCard(), 'box', {
-      props: { replicas: 3 },
+      props: { engine: 'MySQL' },
     })
     if (!result.ok) throw new Error(result.problems.join())
 
     const changed = byId(result.elements)
     expect(Object.keys(changed).sort()).toEqual(['box', 'detail'])
-    expect(changed.detail.text).toBe('PostgreSQL · 3 replicas')
+    expect(changed.detail.text).toBe('MySQL')
   })
 
   it('shortens a long name on the card but keeps it whole in the data', () => {

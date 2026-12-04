@@ -5,7 +5,7 @@ import {
   type KindDefinition,
 } from '../catalog/catalog.ts'
 import { validateComponent } from '../catalog/validate.ts'
-import { describeComponent, formatDuration } from './describe.ts'
+import { describeComponent } from './describe.ts'
 
 // Builds valid component data from the catalog defaults plus overrides, so a
 // test fails loudly if it uses a setting the catalog does not define.
@@ -29,38 +29,24 @@ function component(
   return result.data
 }
 
-describe('formatDuration', () => {
-  it.each([
-    [86400, '1d'],
-    [172800, '2d'],
-    [7200, '2h'],
-    [300, '5m'],
-    [90, '90s'],
-    [45, '45s'],
-    [1, '1s'],
-  ])('formats %i seconds as %s', (seconds, expected) => {
-    expect(formatDuration(seconds)).toBe(expected)
-  })
-})
-
 describe('describeComponent', () => {
   it.each([
     ['client', 'Web'],
-    ['cdn', 'Pull · TTL 1d'],
-    ['load_balancer', 'L7 · Round robin'],
-    ['api_gateway', '/api · JWT · 100/s'],
-    ['service', 'HTTP · 1 instance'],
-    ['database', 'PostgreSQL · 1 replica'],
-    ['cache', 'Redis · TTL 5m'],
-    ['queue', 'RabbitMQ · At-least-once'],
-    ['object_storage', 'Amazon S3 · Standard'],
-    ['serverless_function', 'AWS Lambda · HTTP'],
-    ['pubsub', 'Kafka · At-least-once'],
-    ['auth', 'OpenID Connect · JWT'],
-    ['external_service', 'Other · API calls'],
-    ['scheduler', 'cron · 0 * * * *'],
-    ['monitoring', 'Prometheus · 15d'],
-  ] as const)('describes the default %s', (kind, expected) => {
+    ['cdn', 'Pull CDN'],
+    ['load_balancer', 'Layer 7'],
+    ['api_gateway', 'JWT'],
+    ['service', 'HTTP'],
+    ['database', 'PostgreSQL'],
+    ['cache', 'Redis'],
+    ['queue', 'RabbitMQ'],
+    ['object_storage', 'Amazon S3'],
+    ['serverless_function', 'AWS Lambda'],
+    ['pubsub', 'Kafka'],
+    ['auth', 'OpenID Connect'],
+    ['external_service', 'Other'],
+    ['scheduler', 'cron'],
+    ['monitoring', 'Prometheus'],
+  ] as const)('shows the key setting of a default %s', (kind, expected) => {
     expect(describeComponent(component(kind))).toBe(expected)
   })
 
@@ -70,26 +56,12 @@ describe('describeComponent', () => {
     }
   })
 
-  it('uses the plural for more than one', () => {
-    expect(describeComponent(component('database', { replicas: 3 }))).toBe(
-      'PostgreSQL · 3 replicas',
-    )
-    expect(describeComponent(component('service', { instances: 2 }))).toBe(
-      'HTTP · 2 instances',
-    )
-  })
-
-  it('shortens a Layer 4 load balancer to L4', () => {
+  it('follows the setting when it changes', () => {
     expect(
-      describeComponent(component('load_balancer', { layer: 'Layer 4' })),
-    ).toBe('L4 · Round robin')
-  })
-
-  it('reflects changed settings', () => {
-    expect(
-      describeComponent(
-        component('cache', { engine: 'Memcached', ttlSeconds: 45 }),
-      ),
-    ).toBe('Memcached · TTL 45s')
+      describeComponent(component('database', { engine: 'MongoDB' })),
+    ).toBe('MongoDB')
+    expect(describeComponent(component('cdn', { mode: 'Push' }))).toBe(
+      'Push CDN',
+    )
   })
 })

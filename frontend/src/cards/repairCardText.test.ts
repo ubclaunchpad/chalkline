@@ -17,11 +17,11 @@ vi.mock('@excalidraw/excalidraw', () => ({
   }),
 }))
 
-const database = (name: string, replicas: number) => ({
+const database = (name: string, engine = 'PostgreSQL') => ({
   v: 1,
   kind: 'database',
   name,
-  props: { engine: 'PostgreSQL', replicas },
+  props: { engine, replicas: 1 },
 })
 
 const element = (fields: Record<string, unknown>) =>
@@ -53,21 +53,21 @@ const textOf = (elements: OrderedExcalidrawElement[], id: string) =>
 describe('planCardTextRepairs', () => {
   it('leaves a card whose text matches its data alone', () => {
     const scene = [
-      container(database('orders', 1)),
+      container(database('orders')),
       text('name', 'orders'),
-      text('detail', 'PostgreSQL · 1 replica'),
+      text('detail', 'PostgreSQL'),
     ]
 
     expect(planCardTextRepairs(scene, new Map())).toEqual([])
   })
 
   it('fixes the clash: data kept one edit, the name text kept the other', () => {
-    // Alice renamed to "billing" while Bob set 3 replicas. Bob's container
+    // Alice renamed to "billing" while Bob switched the engine to MySQL. Bob's container
     // won, Alice's name text survived, Bob's detail text survived.
     const scene = [
-      container(database('orders', 3), { version: 2 }),
+      container(database('orders', 'MySQL'), { version: 2 }),
       text('name', 'billing'),
-      text('detail', 'PostgreSQL · 3 replicas'),
+      text('detail', 'MySQL'),
     ]
 
     const changed = planCardTextRepairs(scene, new Map())
@@ -78,7 +78,7 @@ describe('planCardTextRepairs', () => {
 
   it('fixes both lines when both are out of date', () => {
     const scene = [
-      container(database('orders', 3)),
+      container(database('orders', 'MySQL')),
       text('name', 'old'),
       text('detail', 'old'),
     ]
@@ -86,12 +86,12 @@ describe('planCardTextRepairs', () => {
     const changed = planCardTextRepairs(scene, new Map())
 
     expect(textOf(changed, 'g1-name')).toBe('orders')
-    expect(textOf(changed, 'g1-detail')).toBe('PostgreSQL · 3 replicas')
+    expect(textOf(changed, 'g1-detail')).toBe('MySQL')
   })
 
   it('repairs a card at most once per version of its data', () => {
     const repaired: RepairedVersions = new Map()
-    const stale = [container(database('orders', 1)), text('name', 'billing')]
+    const stale = [container(database('orders')), text('name', 'billing')]
 
     expect(planCardTextRepairs(stale, repaired)).toHaveLength(1)
     // Someone else writes different text for the same data: no tug of war.
@@ -99,7 +99,7 @@ describe('planCardTextRepairs', () => {
 
     // New data is a new version, so it is checked again.
     const edited = [
-      container(database('payments', 1), { version: 2 }),
+      container(database('payments'), { version: 2 }),
       text('name', 'billing'),
     ]
     expect(textOf(planCardTextRepairs(edited, repaired), 'g1-name')).toBe(
@@ -110,16 +110,13 @@ describe('planCardTextRepairs', () => {
   it('ignores old cards, deleted cards and invalid data', () => {
     expect(
       planCardTextRepairs(
-        [container(database('orders', 1), { groupIds: [] })],
+        [container(database('orders'), { groupIds: [] })],
         new Map(),
       ),
     ).toEqual([])
     expect(
       planCardTextRepairs(
-        [
-          container(database('orders', 1), { isDeleted: true }),
-          text('name', 'x'),
-        ],
+        [container(database('orders'), { isDeleted: true }), text('name', 'x')],
         new Map(),
       ),
     ).toEqual([])
@@ -133,8 +130,8 @@ describe('planCardTextRepairs', () => {
 
   it('skips a group that holds two components', () => {
     const scene = [
-      container(database('orders', 1)),
-      container(database('billing', 1), { id: 'box2' }),
+      container(database('orders')),
+      container(database('billing'), { id: 'box2' }),
       text('name', 'something else'),
     ]
 
@@ -143,9 +140,9 @@ describe('planCardTextRepairs', () => {
 
   it('checks each card on its own', () => {
     const scene = [
-      container(database('orders', 1)),
+      container(database('orders')),
       text('name', 'orders'),
-      container(database('billing', 1), { id: 'box2', groupIds: ['g2'] }),
+      container(database('billing'), { id: 'box2', groupIds: ['g2'] }),
       text('name', 'stale', 'g2'),
     ]
 
@@ -159,9 +156,9 @@ describe('planCardTextRepairs', () => {
 describe('planCardTextRepairs with a deleted part', () => {
   it('leaves a card alone when its name text was deleted', () => {
     const scene = [
-      container(database('orders', 1)),
+      container(database('orders')),
       { ...text('name', 'stale'), isDeleted: true },
-      text('detail', 'PostgreSQL · 1 replica'),
+      text('detail', 'PostgreSQL'),
     ]
 
     expect(planCardTextRepairs(scene, new Map())).toEqual([])
@@ -172,23 +169,23 @@ describe('two windows editing one card at once', () => {
   // The card before either edit: container v5, text v3.
   const base = () =>
     [
-      container(database('orders', 1), { version: 5, versionNonce: 50 }),
+      container(database('orders'), { version: 5, versionNonce: 50 }),
       text('name', 'orders'),
-      text('detail', 'PostgreSQL · 1 replica'),
+      text('detail', 'PostgreSQL'),
     ].map((each) =>
       each.id === 'box' ? each : { ...each, version: 3, versionNonce: 30 },
     )
 
-  // Alice renames on the card; Bob changes replicas. Each writes the
+  // Alice renames on the card; Bob changes the engine. Each writes the
   // container and one text line, both one version up from the same base.
   const alice = [
-    container(database('billing', 1), { version: 6, versionNonce: 9 }),
+    container(database('billing'), { version: 6, versionNonce: 9 }),
     { ...text('name', 'billing'), version: 4, versionNonce: 90 },
   ]
   const bob = [
-    container(database('orders', 3), { version: 6, versionNonce: 1 }),
+    container(database('orders', 'MySQL'), { version: 6, versionNonce: 1 }),
     {
-      ...text('detail', 'PostgreSQL · 3 replicas'),
+      ...text('detail', 'MySQL'),
       version: 4,
       versionNonce: 10,
     },
@@ -215,7 +212,7 @@ describe('two windows editing one card at once', () => {
 
     for (const window of [aliceWindow, bobWindow]) {
       expect(textOf(window, 'g1-name')).toBe('orders')
-      expect(textOf(window, 'g1-detail')).toBe('PostgreSQL · 3 replicas')
+      expect(textOf(window, 'g1-detail')).toBe('MySQL')
       expect(planCardTextRepairs(window, new Map())).toEqual([])
     }
     expect(aliceWindow).toEqual(bobWindow)

@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { CATALOG, type ComponentData } from '../catalog/catalog.ts'
+import {
+  CATALOG,
+  type ComponentData,
+  type KindDefinition,
+} from '../catalog/catalog.ts'
+import { validateComponent } from '../catalog/validate.ts'
 import {
   CARD,
   CARD_TOKENS,
@@ -10,6 +15,7 @@ import {
   cardTexts,
   fitText,
 } from './cardLook.ts'
+import { describeComponent } from './describe.ts'
 
 // The dark theme is the first block of tokens in index.css; the light theme
 // follows under [data-theme='light'].
@@ -27,23 +33,36 @@ describe('card tokens', () => {
     ['border', 'border'],
     ['name', 'ink'],
     ['detail', 'ink-muted'],
+    ['chipIcon', 'on-accent'],
   ] as const)('keeps %s equal to the %s token in index.css', (key, token) => {
     expect(CARD_TOKENS[key]).toBe(darkToken(token))
   })
 })
 
 describe('card layout', () => {
-  it('keeps the icon, name and detail inside the card', () => {
+  // Excalidraw draws Nunito text 1.35 lines tall.
+  const lineHeight = (fontSize: number) => fontSize * 1.35
+
+  it('puts the chip on the left and both lines beside it', () => {
     expect(CARD.icon.x + CARD.icon.size).toBeLessThan(CARD.name.x)
+    expect(CARD.detail.x).toBe(CARD.name.x)
     expect(CARD.name.x + NAME_WIDTH).toBe(CARD.width - CARD.padding)
     expect(CARD.detail.x + DETAIL_WIDTH).toBe(CARD.width - CARD.padding)
-    expect(CARD.detail.y + CARD.detail.fontSize * 1.25).toBeLessThan(
-      CARD.height - CARD.padding / 2,
+  })
+
+  it('centres the chip and the two lines vertically', () => {
+    const middle = CARD.height / 2
+    expect(CARD.icon.y + CARD.icon.size / 2).toBe(middle)
+    const top = CARD.name.y
+    const bottom = CARD.detail.y + lineHeight(CARD.detail.fontSize)
+    expect(Math.abs((top + bottom) / 2 - middle)).toBeLessThanOrEqual(1)
+    expect(CARD.name.y + lineHeight(CARD.name.fontSize)).toBeLessThanOrEqual(
+      CARD.detail.y,
     )
   })
 
-  it('fits the detail line to the monospace character width', () => {
-    expect(DETAIL_MAX_CHARACTERS).toBe(27)
+  it('centres the icon on its chip', () => {
+    expect((CARD.icon.size - CARD.icon.glyph) % 2).toBe(0)
   })
 })
 
@@ -82,10 +101,10 @@ describe('cardTexts', () => {
     props: { engine: 'PostgreSQL', replicas: 3 },
   }
 
-  it('shows the name and the detail line', () => {
+  it('shows the name and the key setting', () => {
     expect(cardTexts(database)).toEqual({
       name: 'orders',
-      detail: 'PostgreSQL · 3 replicas',
+      detail: 'PostgreSQL',
     })
   })
 
@@ -106,19 +125,41 @@ describe('cardTexts', () => {
     ).toBe('Primary orders databa…')
   })
 
-  it('shortens a long detail line', () => {
-    const gateway: ComponentData = {
-      v: 1,
-      kind: 'api_gateway',
-      name: 'edge',
-      props: {
-        basePath: '/api/v2/public',
-        auth: 'OAuth',
-        rateLimitPerSecond: 5000,
-      },
+  // The secondary text shows one setting (sometimes with a word added, like
+  // "Pull CDN"), so every option of every choice setting must show in full.
+  it('shows every choice of every setting in full on the secondary line', () => {
+    for (const [kind, definition] of Object.entries(CATALOG)) {
+      const settings: KindDefinition['settings'] = definition.settings
+      const defaults = Object.fromEntries(
+        Object.entries(settings).map(([key, setting]) => [
+          key,
+          setting.default,
+        ]),
+      )
+      for (const [key, setting] of Object.entries(settings)) {
+        const options: readonly string[] =
+          setting.type === 'choice' ? setting.options : []
+        for (const option of options) {
+          const result = validateComponent({
+            v: 1,
+            kind,
+            name: 'Example',
+            props: { ...defaults, [key]: option },
+          })
+          if (!result.ok) {
+            throw new Error(result.problems.join('; '))
+          }
+          expect(cardTexts(result.data).detail).toBe(
+            describeComponent(result.data),
+          )
+        }
+      }
     }
-    const { detail } = cardTexts(gateway)
-    expect(Array.from(detail)).toHaveLength(DETAIL_MAX_CHARACTERS)
-    expect(detail.endsWith('…')).toBe(true)
+  })
+
+  it('shortens a long secondary line', () => {
+    expect(fitText('x'.repeat(30), DETAIL_MAX_CHARACTERS)).toHaveLength(
+      DETAIL_MAX_CHARACTERS,
+    )
   })
 })

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { canvasColor } from '../design/canvasColor.ts'
 import { catalog } from '../sidebar/catalog.ts'
-import { cardIconFiles, iconFileId } from './cardIcons.ts'
+import { cardIconFiles, chipSvg, iconFileId } from './cardIcons.ts'
+import { CARD, CARD_COLORS } from './cardLook.ts'
 
 const decode = (dataURL: string) =>
   atob(dataURL.replace('data:image/svg+xml;base64,', ''))
@@ -20,13 +21,31 @@ describe('cardIconFiles', () => {
     expect(cardIconFiles(catalog)).toEqual(files)
   })
 
-  it('draws each icon in its kind’s accent, converted for the canvas', () => {
+  it('stores each chip as an SVG data URL', () => {
     catalog.forEach((entry, index) => {
-      const svg = decode(files[index].dataURL)
       expect(files[index].mimeType).toBe('image/svg+xml')
-      expect(svg).toMatch(/^<svg[\s>]/)
-      expect(svg).not.toContain('currentColor')
-      expect(svg).toContain(`stroke="${canvasColor(entry.color)}"`)
+      expect(decode(files[index].dataURL)).toBe(chipSvg(entry))
     })
   })
+})
+
+describe('chipSvg', () => {
+  it.each(catalog.map((entry) => [entry.kind, entry] as const))(
+    'draws the %s icon in dark ink on its colour',
+    (_kind, entry) => {
+      const svg = chipSvg(entry)
+
+      expect(svg).toMatch(/^<svg [^>]*width="48" height="48"/)
+      expect(svg).toContain(
+        `<rect width="48" height="48" rx="${String(CARD.icon.radius)}" fill="${canvasColor(entry.color)}"/>`,
+      )
+      expect(svg).toContain(`stroke="${CARD_COLORS.chipIcon}"`)
+      expect(svg).not.toContain('currentColor')
+      // The icon sits in the middle of the chip, unfilled, and its own
+      // <svg> wrapper is gone so the chip stays one valid SVG.
+      expect(svg).toContain('<g transform="translate(12 12)" fill="none">')
+      expect(svg.match(/<svg/g)).toHaveLength(1)
+      expect(svg.endsWith('</g></svg>')).toBe(true)
+    },
+  )
 })
