@@ -5,7 +5,9 @@
 -include .env
 export
 
-.PHONY: install dev dev-web dev-server db-up db-down db-migrate fmt check check-web check-server check-workflows
+.PHONY: install dev dev-web dev-server db-up db-down db-migrate docker-build fmt check check-web check-server check-workflows check-deploy
+
+IMAGE ?= chalkline:local
 
 install:
 	cd frontend && bun install --frozen-lockfile
@@ -19,6 +21,9 @@ dev-web:
 
 dev-server:
 	cd server && go run .
+
+docker-build:
+	docker build -t $(IMAGE) .
 
 db-up:
 	docker compose up -d --wait db
@@ -39,7 +44,7 @@ fmt:
 	cd frontend && bun run format
 	cd server && gofmt -w .
 
-check: check-web check-server check-workflows
+check: check-web check-server check-workflows check-deploy
 
 check-web:
 	cd frontend && bun run lint
@@ -61,3 +66,9 @@ ACTIONLINT_VERSION := v1.7.12
 
 check-workflows:
 	go run github.com/rhysd/actionlint/cmd/actionlint@$(ACTIONLINT_VERSION)
+
+check-deploy:
+	bash -n scripts/deploy.sh
+	python3 -m unittest discover -s scripts -p 'test_deploy.py'
+	APP_IMAGE=chalkline:check DATABASE_URL=postgres://unused SITE_ADDRESS=localhost \
+		docker compose --env-file /dev/null -f compose.deploy.yaml config --quiet

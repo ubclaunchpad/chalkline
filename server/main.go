@@ -51,6 +51,10 @@ func run(ctx context.Context, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
+	frontend, err := httpapi.NewFrontend(getenv("FRONTEND_DIR"))
+	if err != nil {
+		return err
+	}
 
 	databaseURL := getenv("DATABASE_URL")
 	if databaseURL == "" {
@@ -89,7 +93,7 @@ func run(ctx context.Context, getenv func(string) string) error {
 	}()
 	server := &http.Server{
 		Addr:              ":" + cfg.port,
-		Handler:           httpapi.NewHandler(hub),
+		Handler:           httpapi.NewHandler(hub, frontend),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
