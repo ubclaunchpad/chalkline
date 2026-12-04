@@ -17,6 +17,23 @@ Each component is an Excalidraw shape whose `customData` holds:
 
 `validateComponent(value)` checks untrusted data, such as data from another client or a saved board, and returns either the data or a list of plain-English problems like `replicas must be at least 1`.
 
+## Component cards
+
+A component added from the sidebar is drawn as a card, built in [`frontend/src/sidebar/createComponent.ts`](../frontend/src/sidebar/createComponent.ts) with the look in [`frontend/src/cards/cardLook.ts`](../frontend/src/cards/cardLook.ts). The card is one Excalidraw group of four elements:
+
+- **Container:** a rectangle holding the component data above. Arrows bind to it, and it is the only part that becomes a graph node.
+- **Icon chip, name and secondary text:** a locked image (the kind's icon on a rounded square in the kind's colour) and two locked text elements beside it. Locking keeps arrows from binding to them. Their `customData` marks them as decoration, so the graph skips them:
+
+```json
+{ "v": 1, "annotation": "card", "part": "name" }
+```
+
+`part` is `icon`, `name` or `detail`. The name line shows the component's name, and the secondary text under it shows `describeComponent`: the one setting that best says what the component is (for example `PostgreSQL` for a database). Both are shortened with "…" by character count, so every browser shows the same text; the full name stays in the component data.
+
+A card's text changes in the same update as its data: renaming on the card goes through `applyComponentChange` in [`frontend/src/cards/applyComponentChange.ts`](../frontend/src/cards/applyComponentChange.ts), and the settings panel's save adds `refreshCardText` from the same file. If two people edit one card at once, the board can keep one person's data and the other's text; every browser then rewrites that card's text from its data ([`repairCardText.ts`](../frontend/src/cards/repairCardText.ts)), at most once per version of the data, and not while the board is still loading or reconnecting. Double-clicking a card's name opens a small rename box over it. Clicking a card with the Text tool, or pressing Enter with a card selected, does not add a text label inside it; a double-tap on a touch screen and the right-click "Bind text" action still can. Components on boards made before cards (plain coloured rectangles) are left as they are.
+
+Icons are image files that every browser registers when the board opens, because live sync sends elements but not files. In dark theme Excalidraw inverts canvas colours, so card colours go through `canvasColor` in [`frontend/src/design/canvasColor.ts`](../frontend/src/design/canvasColor.ts); colours with a channel above about 237 or below about 18 (out of 255) can only be approximated.
+
 ## Kinds
 
 | Kind | Settings (default) | When to use it |
@@ -39,7 +56,7 @@ Each component is an Excalidraw shape whose `customData` holds:
 
 ## Adding a kind
 
-Add an entry to `CATALOG` in `catalog.ts` with a label, a one-line description, and one to three settings. Each setting needs a type (`text`, `number`, or `choice`), a label, a default, and its limits (`min` for numbers, `options` for choices). The types, validator, and tests pick it up automatically. Then give the kind a placeholder color in `KIND_COLORS` in [`frontend/src/sidebar/catalog.ts`](../frontend/src/sidebar/catalog.ts), which TypeScript requires for every kind, and add a row to the table above.
+Add an entry to `CATALOG` in `catalog.ts` with a label, a one-line description, and one to three settings. Each setting needs a type (`text`, `number`, or `choice`), a label, a default, and its limits (`min` for numbers, `options` for choices). The types, validator, and tests pick it up automatically. Then, in [`frontend/src/sidebar/catalog.ts`](../frontend/src/sidebar/catalog.ts), give the kind a soft chip colour in `KIND_COLORS` and an icon in `KIND_ICONS`; TypeScript requires both for every kind, and a test checks that the colour still reads as itself through Excalidraw's dark-theme filter. Icons are 24×24 SVGs from the Figma icon set, saved in `frontend/src/assets/icons/` with their strokes set to `currentColor`. Also add the kind's secondary text (its key setting, shown under its name on the board) to `describeComponent` in [`frontend/src/cards/describe.ts`](../frontend/src/cards/describe.ts), and add a row to the table above.
 
 `docs/product.md` also mentions DNS, reverse proxies, and streams. They are not in the catalog yet, and the Figma icon set has no icons for them. Pub/sub covers publishing events to Kafka, but not a stream's ordered, replayable log.
 

@@ -9,6 +9,9 @@ export type ClientMessage =
 // The server adds `from` to every change and cursor it passes on.
 export type ServerMessage =
   | { type: 'welcome'; clientId: string }
+  // The room's whole board, sent once per connection after `welcome`.
+  // Deleted elements are included with `isDeleted: true`.
+  | { type: 'snapshot'; elements: readonly OrderedExcalidrawElement[] }
   | {
       type: 'change'
       from: string
@@ -50,6 +53,14 @@ export function parseServerMessage(text: string): ServerMessage | null {
     case 'welcome':
       if (typeof data.clientId !== 'string') return null
       return { type: 'welcome', clientId: data.clientId }
+
+    case 'snapshot':
+      // Like change, we check the array and trust the server for its contents.
+      if (!Array.isArray(data.elements)) return null
+      return {
+        type: 'snapshot',
+        elements: data.elements as readonly OrderedExcalidrawElement[],
+      }
 
     case 'change':
       if (typeof data.from !== 'string' || !Array.isArray(data.elements)) {

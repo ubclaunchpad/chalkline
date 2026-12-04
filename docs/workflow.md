@@ -48,6 +48,8 @@ Every pull request into `dev` or `main` runs [CI](../.github/workflows/ci.yml) o
 
 **Reproduce CI locally.** `make check` runs the code checks on your machine; `make docker-build` runs the additional container build in the server job and requires Docker. You can also run one area's code checks with `make check-web`, `make check-server`, or `make check-workflows`. Run `make fmt` to fix formatting. Install [shellcheck](https://www.shellcheck.net/) (for example `brew install shellcheck`) so your local actionlint also checks the shell scripts inside `run:` steps, as CI does.
 
+The frontend job retries `make install` once after a failure to recover from transient package download errors. Both attempts use the frozen lockfile and verify downloaded packages. If the retry fails, the job fails before `make check-web`.
+
 **When a check fails:**
 
 1. Open the failing job from the PR's Checks tab. Make prints each command before running it, so the failing command appears just above the error.

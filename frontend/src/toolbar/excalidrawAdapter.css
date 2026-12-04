@@ -1,12 +1,42 @@
 /* Excalidraw 0.18.1 has no toolbar-replacement API. Keep every version-specific
-   selector here, and recheck them when upgrading. Only the tool pickers are
-   hidden; menus, dialogs, zoom, the mobile footer and shortcuts stay available. */
+   selector here, and recheck them when upgrading. */
 .excalidraw .App-menu_top .shapes-section {
   visibility: hidden;
 }
 
 .excalidraw .App-toolbar--mobile {
   display: none;
+}
+
+.excalidraw .default-sidebar-trigger {
+  display: none;
+}
+
+/* Hide the social group and the two dividers that frame it. */
+.excalidraw
+  .dropdown-menu-container
+  > .dropdown-menu-group:has(
+    > a[href='https://github.com/excalidraw/excalidraw']
+  ),
+.excalidraw
+  .dropdown-menu-container
+  > div:has(
+    + .dropdown-menu-group > a[href='https://github.com/excalidraw/excalidraw']
+  ),
+.excalidraw
+  .dropdown-menu-container
+  > .dropdown-menu-group:has(
+    > a[href='https://github.com/excalidraw/excalidraw']
+  )
+  + div {
+  display: none;
+}
+
+.board-canvas {
+  --board-dot-spacing: clamp(16px, 2.5vw, 25px);
+  background-color: var(--chalkline-color-canvas);
+  background-image: radial-gradient(circle, #283044 0.8px, transparent 1.1px);
+  background-size: var(--board-dot-spacing) var(--board-dot-spacing);
 }
 
 /* Keep shape properties clear of a toolbar on the left edge. Elsewhere, they

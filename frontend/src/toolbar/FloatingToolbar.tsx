@@ -36,15 +36,35 @@ interface ToolDefinition {
   label: string
   shortcut: string
   icon: Icon
+  // Creates shapes, so it is unavailable while the board is read-only.
+  draws?: true
 }
 
 // Shortcuts are Excalidraw 0.18.1's own; this list only labels them.
 const TOOLS: readonly ToolDefinition[] = [
   { type: 'selection', label: 'Select', shortcut: 'V', icon: IconPointer },
   { type: 'hand', label: 'Pan', shortcut: 'H', icon: IconHandStop },
-  { type: 'rectangle', label: 'Rectangle', shortcut: 'R', icon: IconSquare },
-  { type: 'arrow', label: 'Arrow', shortcut: 'A', icon: IconArrowUpRight },
-  { type: 'text', label: 'Text', shortcut: 'T', icon: IconTypography },
+  {
+    type: 'rectangle',
+    label: 'Rectangle',
+    shortcut: 'R',
+    icon: IconSquare,
+    draws: true,
+  },
+  {
+    type: 'arrow',
+    label: 'Arrow',
+    shortcut: 'A',
+    icon: IconArrowUpRight,
+    draws: true,
+  },
+  {
+    type: 'text',
+    label: 'Text',
+    shortcut: 'T',
+    icon: IconTypography,
+    draws: true,
+  },
 ]
 
 const CONTROL_SIZE = 36
@@ -59,7 +79,7 @@ const CONTROL_GAP = 4
 const TOOLBAR_PADDING = 4
 
 const CONTROL_CLASS =
-  'group relative inline-flex size-9 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-overlay hover:text-ink focus-visible:outline-2 focus-visible:outline-focus-ring aria-pressed:bg-surface-selected aria-pressed:text-accent aria-expanded:text-accent'
+  'group relative inline-flex size-9 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-overlay hover:text-ink focus-visible:outline-2 focus-visible:outline-focus-ring aria-pressed:bg-surface-selected aria-pressed:text-accent aria-expanded:text-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-muted'
 
 type TooltipSide = 'left' | 'right' | 'top' | 'bottom'
 
@@ -94,12 +114,16 @@ interface FloatingToolbarProps {
   api: ToolbarApi | null
   componentsOpen: boolean
   onToggleComponents: () => void
+  // True while the board catches up: the drawing tools are disabled, while
+  // Select, Pan and Components stay available.
+  readOnly?: boolean
 }
 
 export function FloatingToolbar({
   api,
   componentsOpen,
   onToggleComponents,
+  readOnly = false,
 }: FloatingToolbarProps) {
   const baseId = useId()
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -227,6 +251,7 @@ export function FloatingToolbar({
               aria-pressed={activeTool === tool.type}
               aria-keyshortcuts={tool.shortcut}
               aria-describedby={tooltipId}
+              disabled={readOnly && tool.draws}
               className={controlClass}
               onClick={(event) => {
                 if (api) {

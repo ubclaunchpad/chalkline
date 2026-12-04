@@ -31,7 +31,7 @@ interface Cursor {
   lastSeen: number
 }
 
-export const CURSOR_INTERVAL_MS = 67 // ceil(1000 / 15), never above 15/s
+export const CURSOR_INTERVAL_MS = 34 // ceil(1000 / 30), never above 30/s
 export const INACTIVITY_MS = 10000
 type Pointer = Parameters<
   NonNullable<ExcalidrawProps['onPointerUpdate']>
@@ -39,11 +39,13 @@ type Pointer = Parameters<
 
 export function toCollaborators(
   participants: ReadonlyMap<string, Participant>,
+  // Where each cursor is drawn right now, when it is gliding toward its latest position.
+  drawn?: ReadonlyMap<string, { x: number; y: number }>,
 ) {
   const collaborators = new Map<SocketId, Collaborator>()
   for (const [clientId, participant] of participants) {
-    const cursor = participant.cursor
-    if (!cursor) continue
+    if (!participant.cursor) continue
+    const cursor = drawn?.get(clientId) ?? participant.cursor
     collaborators.set(clientId as SocketId, {
       username: participant.name,
       color: { background: participant.color, stroke: participant.color },

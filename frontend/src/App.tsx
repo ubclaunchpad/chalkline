@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Excalidraw } from '@excalidraw/excalidraw'
+import { CaptureUpdateAction, Excalidraw } from '@excalidraw/excalidraw'
 import '@excalidraw/excalidraw/index.css'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
+import { ComponentCards } from './cards/ComponentCards'
 import { DEFAULT_THEME } from './design/theme'
 import { BoardLayout } from './layout/BoardLayout'
 import { TopBar } from './layout/TopBar'
@@ -10,9 +11,16 @@ import { NameDialog } from './presence/NameDialog'
 import { ParticipantAvatars } from './presence/ParticipantAvatars'
 import './presence/presence.css'
 import { usePresence } from './presence/usePresence'
+import { PropertyPanel } from './properties/PropertyPanel'
+import { useComponentPanel } from './properties/useComponentPanel'
 import { BoardConnectionProvider } from './realtime/BoardConnectionProvider'
 import { ConnectionStatus } from './realtime/ConnectionStatus'
-import { getBoardId, useBoardConnection } from './realtime/useBoardConnection'
+import {
+  getBoardId,
+  useBoardCatchUp,
+  useBoardConnection,
+  useBoardReadiness,
+} from './realtime/useBoardConnection'
 import { useSceneSync } from './realtime/useSceneSync'
 import { Sidebar } from './sidebar/Sidebar'
 import { useCanvasDropHandlers } from './sidebar/useCanvasDrop'
@@ -21,6 +29,10 @@ import { FloatingToolbar } from './toolbar/FloatingToolbar'
 
 function BoardCanvas() {
   const connection = useBoardConnection()
+  const catchUp = useBoardCatchUp()
+  // Editing waits until the room's board is on screen, so edits can't be
+  // made against a blank or stale board and then lost.
+  const canEdit = useBoardReadiness() === 'ready'
   const [excalidrawApi, setExcalidrawApi] =
     useState<ExcalidrawImperativeAPI | null>(null)
   const [identity, setIdentity] = useState(loadIdentity)
@@ -42,11 +54,25 @@ function BoardCanvas() {
       focusCanvas()
     }
   }, [excalidrawApi, focusCanvas, isReturningVisitor])
+  useEffect(() => {
+    // Actions such as Clear canvas restore Excalidraw's opaque default.
+    return excalidrawApi?.onChange((_, { viewBackgroundColor }) => {
+      if (viewBackgroundColor === 'transparent') return
+      excalidrawApi.updateScene({
+        appState: { viewBackgroundColor: 'transparent' },
+        captureUpdate: CaptureUpdateAction.NEVER,
+      })
+    })
+  }, [excalidrawApi])
   const toggleComponents = () => {
     setComponentsOpen((open) => !open)
   }
-  const handleSceneChange = useSceneSync(connection, excalidrawApi)
-  const { onDragOver, onDrop } = useCanvasDropHandlers(excalidrawApi)
+  const handleSceneChange = useSceneSync(connection, catchUp, excalidrawApi)
+  const { onDragOver, onDrop, onDropCapture } = useCanvasDropHandlers(
+    excalidrawApi,
+    canEdit,
+  )
+  const panel = useComponentPanel(excalidrawApi, canEdit)
   const { participants, onPointerUpdate } = usePresence(
     identity,
     connection ?? undefined,
@@ -78,26 +104,60 @@ function BoardCanvas() {
         />
       }
       leftPanel={
-        <Sidebar excalidrawAPI={excalidrawApi} onClose={closeComponents} />
+        <Sidebar
+          excalidrawAPI={excalidrawApi}
+          disabled={!canEdit}
+          onClose={closeComponents}
+        />
       }
       leftPanelOpen={componentsOpen}
+      rightPanel={
+        panel.selection && (
+          <PropertyPanel
+            elementId={panel.selection.element.id}
+            data={panel.selection.data}
+            errors={panel.errors}
+            disabled={!canEdit}
+            onChange={panel.save}
+          />
+        )
+      }
+      rightPanelOpen={panel.selection !== null}
     >
       <div
         ref={canvasRef}
-        className="relative h-full w-full"
+        className="board-canvas relative h-full w-full"
         onDragOver={onDragOver}
         onDrop={onDrop}
+        onDropCapture={onDropCapture}
       >
         <Excalidraw
           excalidrawAPI={setExcalidrawApi}
-          onChange={handleSceneChange}
           onPointerUpdate={onPointerUpdate}
           theme={DEFAULT_THEME}
+          viewModeEnabled={!canEdit}
+          onChange={(elements, appState) => {
+            handleSceneChange(elements)
+            panel.onSceneChange(elements, appState)
+          }}
+          initialData={{
+            appState: {
+              viewBackgroundColor: 'transparent',
+              exportBackground: false,
+            },
+          }}
+          UIOptions={{ canvasActions: { changeViewBackgroundColor: false } }}
         />
         <FloatingToolbar
           api={excalidrawApi}
           componentsOpen={componentsOpen}
           onToggleComponents={toggleComponents}
+          readOnly={!canEdit}
+        />
+        <ComponentCards
+          api={excalidrawApi}
+          canvasRef={canvasRef}
+          editable={canEdit}
         />
       </div>
       {!identity && (
