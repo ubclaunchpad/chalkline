@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   Collaborator,
@@ -20,6 +27,7 @@ vi.mock('@excalidraw/excalidraw', async () => {
     Excalidraw: ({ excalidrawAPI, renderTopRightUI }: ExcalidrawProps) => {
       useEffect(() => {
         excalidrawAPI?.({
+          addFiles: () => undefined,
           getAppState: () => ({ activeTool: { type: 'selection' } }),
           getSceneElementsIncludingDeleted: () => [],
           onChange: () => () => undefined,
@@ -135,7 +143,7 @@ describe('App presence integration', () => {
     elsewhere.remove()
   })
 
-  it('uses the shared board connection to render remote cursors and names', () => {
+  it('uses the shared board connection to render remote cursors and names', async () => {
     render(<App />)
     expect(FakeWebSocket.instances).toHaveLength(1)
 
@@ -161,7 +169,12 @@ describe('App presence integration', () => {
 
     expect(screen.getByLabelText('Remote person')).toBeTruthy()
     expect(FakeWebSocket.instances).toHaveLength(1)
-    expect(updateScene).toHaveBeenCalled()
+    // Cursors are drawn on the next animation frame.
+    await waitFor(() => {
+      expect(updateScene.mock.lastCall?.[0].collaborators.has('remote')).toBe(
+        true,
+      )
+    })
 
     const collaborators = updateScene.mock.lastCall?.[0].collaborators
     if (!collaborators) throw new Error('presence did not update collaborators')

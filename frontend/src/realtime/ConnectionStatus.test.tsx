@@ -1,12 +1,41 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from '@testing-library/react'
+import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BoardConnectionProvider } from './BoardConnectionProvider'
 import { ConnectionStatus } from './ConnectionStatus'
 import { FakeWebSocket } from './fakeWebSocket'
+import { useBoardCatchUp } from './useBoardConnection'
+
+// Stands in for the editor's scene sync, which applies the snapshot.
+function SceneStandIn() {
+  const catchUp = useBoardCatchUp()
+  useEffect(
+    () =>
+      catchUp?.attach({
+        applySnapshot: () => undefined,
+        applyChange: () => undefined,
+      }),
+    [catchUp],
+  )
+  return null
+}
 
 function renderStatus() {
-  render(<ConnectionStatus />, { wrapper: BoardConnectionProvider })
+  render(
+    <>
+      <ConnectionStatus />
+      <SceneStandIn />
+    </>,
+    { wrapper: BoardConnectionProvider },
+  )
+}
+
+// What the server sends on every join: welcome, then the board.
+function serverJoins(socket: FakeWebSocket) {
+  socket.serverOpens()
+  socket.serverSends({ type: 'welcome', clientId: 'c_1' })
+  socket.serverSends({ type: 'snapshot', elements: [] })
 }
 
 function latestSocket(): FakeWebSocket {
@@ -40,11 +69,26 @@ describe('ConnectionStatus', () => {
     expect(status.textContent).not.toContain('Saved')
   })
 
-  it('shows connected once the connection opens', () => {
+  it('shows catching up while the socket is open but the board is not loaded', () => {
     renderStatus()
 
     act(() => {
       latestSocket().serverOpens()
+      latestSocket().serverSends({ type: 'welcome', clientId: 'c_1' })
+    })
+
+    const status = screen.getByRole('status')
+    expect(status.textContent).toBe('Catching up…')
+    expect(status.querySelector('[aria-hidden="true"]')?.className).toContain(
+      'bg-warning',
+    )
+  })
+
+  it('shows connected once the board has loaded', () => {
+    renderStatus()
+
+    act(() => {
+      serverJoins(latestSocket())
     })
 
     const status = screen.getByRole('status')
@@ -54,10 +98,10 @@ describe('ConnectionStatus', () => {
     )
   })
 
-  it('shows reconnecting after a drop until a retry opens', () => {
+  it('shows reconnecting after a drop, then catches up again', () => {
     renderStatus()
     act(() => {
-      latestSocket().serverOpens()
+      serverJoins(latestSocket())
     })
 
     act(() => {
@@ -78,6 +122,11 @@ describe('ConnectionStatus', () => {
 
     act(() => {
       latestSocket().serverOpens()
+    })
+    expect(screen.getByRole('status').textContent).toBe('Catching up…')
+
+    act(() => {
+      latestSocket().serverSends({ type: 'snapshot', elements: [] })
     })
     expect(screen.getByRole('status').textContent).toBe('Connected')
   })

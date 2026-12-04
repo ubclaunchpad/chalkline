@@ -13,6 +13,8 @@ flowchart TD
 
 The frontend uses React, strict TypeScript, Tailwind, a design system built with the designers, and `@excalidraw/excalidraw`. Semantic meaning lives in each element's `customData`, for example `{ kind: "database", props: { engine, replicas } }`. The Excalidraw document is the source of truth. Nodes and edges are derived from its elements and bindings when validation or feedback needs a graph.
 
+Components' `customData` is edited in the [property panel](property-panel.md), which also describes how concurrent edits to one component combine.
+
 For container deployments, the Go server also serves the built frontend from
 `FRONTEND_DIR`, so assets, API routes, and WebSockets share one origin. Leaving
 that variable unset preserves the Vite development server workflow. The
@@ -39,8 +41,8 @@ Runtime credentials remain outside the repository.
 ```
 
 - **Nodes:** each live element whose `customData` passes `validateComponent` (see the [component catalog](catalog.md)). Component data belongs on the container shape, not its text label, because arrows bind to the container.
-- **Edges:** each live arrow whose `startBinding` and `endBinding` both point at nodes. An edge runs from the arrow's start to its end, whatever its arrowheads look like, so two-way traffic needs two arrows.
-- **Ignored:** plain shapes, freehand drawings, deleted elements, and arrows with no valid end.
+- **Edges:** each live arrow whose `startBinding` and `endBinding` both point at nodes. An edge runs from the arrow's start to its end, whatever its arrowheads look like, so two-way traffic needs two arrows. An arrow bound to a component card's icon or text counts as bound to that card (see [Component cards](catalog.md#component-cards)).
+- **Ignored:** plain shapes, freehand drawings, deleted elements, arrows with no valid end, and any element whose `customData` has an `annotation` field. Annotations are decoration, such as the icon and text drawn on a component card, and never become nodes or diagnostics.
 - **Diagnostics:** malformed `customData` reports the validator's problems, and an arrow with exactly one valid end reports which end is not connected, so later feedback can explain what was left out.
 
 Elements are processed in ID order, so the same scene gives the same graph regardless of element order.
@@ -95,8 +97,10 @@ A checkpoint failure alone does not pause editing because the log is durable.
 
 A crash can lose any uncommitted changes; 250 ms is a scheduling interval, not a
 maximum loss guarantee. No message claims that an edit is saved before commit.
-Existing clients may still show local edits rejected during an outage; browser
-recovery/read-only behavior is #51, and saved-state UI is separate work.
+Existing clients may still show local edits rejected during an outage. Browsers
+go read-only while they catch up after a reconnect (see the
+[protocol](protocol.md#how-the-browser-catches-up)), but don't yet report
+rejected edits (#74). Saved-state UI is separate work.
 
 `LoadBoard` reads a consistent snapshot and contiguous log tail. Concurrent joins
 share one load outside hub/room locks. Only `ErrNotFound` starts an empty board;
@@ -144,8 +148,8 @@ Run `make db-up`, `make db-migrate`, and `make check-server` with the local
 `DATABASE_URL` configured. CI provisions a PostgreSQL service and runs migrations
 before the server checks. Store tests use unique board IDs; database tests skip
 locally when `DATABASE_URL` is absent. WebSocket tests replace the hub/server
-and verify the recovered join snapshot;
-visual rendering of that snapshot still depends on #51.
+and verify the recovered join snapshot; the browser applies it through
+`catchUp.ts` and `useSceneSync.ts`.
 
 ### Batched writes and exact JSON
 
