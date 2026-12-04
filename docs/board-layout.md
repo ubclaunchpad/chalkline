@@ -30,12 +30,18 @@ the scene. Tracking issue: #87.
 ## Hidden Excalidraw controls
 
 The design has no main menu, library or shape properties panel (stroke, fill,
-sloppiness). They are hidden with `display: none` in
+sloppiness). The library and properties panel are hidden with `display: none` in
 `frontend/src/toolbar/excalidrawAdapter.css`, which keeps every
 version-specific selector in one place. Hiding the properties panel also
 removes Excalidraw's mouse controls for layer order, alignment and text
 formatting; their keyboard shortcuts still work. Component settings come from
 Chalkline's own property panel (#62), not from Excalidraw's.
+
+The main menu stays visible for now because **Export image** lives there. Its
+GitHub and social links are hidden. Hide the whole menu once Chalkline has its
+own export (#97). Image exports start with Background unchecked
+(`exportBackground: false`); when it is checked, the Excalidraw patch exports
+on white instead of the transparent board background.
 
 Excalidraw's zoom buttons and help button are hidden too, because Chalkline's
 zoom controls take the bottom-right corner. Undo and redo stay in Excalidraw's
@@ -119,7 +125,8 @@ Feature: Board canvas
 
   Scenario: Excalidraw-only controls are hidden
     When I open a board
-    Then there is no main menu button and no Library button
+    Then there is no Library button
+    And the main menu has Export image but no GitHub or social links
     And selecting a shape shows no stroke, fill or sloppiness panel
     And pressing Tab never focuses a hidden control
 

@@ -29,8 +29,9 @@ export type PanelApi = Pick<
 >
 
 export interface PanelSelection extends SelectedComponent {
-  // id + version, captured as a string because Excalidraw mutates elements.
-  // Only for skipping re-renders; not a React key.
+  // id + version + versionNonce, captured as a string because Excalidraw
+  // mutates elements. The nonce catches a tied save that lost at the same
+  // version. Only for skipping re-renders; not a React key.
   elementKey: string
 }
 
@@ -64,7 +65,8 @@ export function useComponentPanel(api: PanelApi | null): ComponentPanel {
         if (!next) {
           return null
         }
-        const elementKey = `${next.element.id}-${String(next.element.version)}`
+        const { id, version, versionNonce } = next.element
+        const elementKey = `${id}-${String(version)}-${String(versionNonce)}`
         return prev?.elementKey === elementKey ? prev : { ...next, elementKey }
       })
 

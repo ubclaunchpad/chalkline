@@ -19,9 +19,54 @@
 @@ -18312,0 +18313,2 @@
 +// Chalkline: draw no grid lines; the board draws its own dot grid (Excalidraw 0.18.1).
 +strokeGrid = () => {};
+@@ -25695,0 +25698,22 @@
++
++// Chalkline: the board uses a transparent canvas over its CSS dot grid.
++// When Background is checked, use Excalidraw's default white for the export.
++// Its dark export mode applies the usual color filter to that white fill.
++var chalklineExportBackgroundColor = (enabled, color) =>
++  enabled && color === "transparent" ? "#ffffff" : color;
++
++var chalklineOriginalExportToCanvas = exportToCanvas;
++exportToCanvas = (elements, appState, files, settings, ...args) =>
++  chalklineOriginalExportToCanvas(elements, appState, files, {
++    ...settings,
++    viewBackgroundColor: chalklineExportBackgroundColor(
++      settings.exportBackground, settings.viewBackgroundColor),
++  }, ...args);
++
++var chalklineOriginalExportToSvg = exportToSvg;
++exportToSvg = (elements, appState, ...args) =>
++  chalklineOriginalExportToSvg(elements, {
++    ...appState,
++    viewBackgroundColor: chalklineExportBackgroundColor(
++      appState.exportBackground, appState.viewBackgroundColor),
++  }, ...args);
 --- a/dist/prod/chunk-K2UTITRG.js
 +++ b/dist/prod/chunk-K2UTITRG.js
-@@ -34,0 +35,3 @@
+@@ -34,0 +35,25 @@
 +
 +// Chalkline: draw no grid lines; the board draws its own dot grid (Excalidraw 0.18.1).
 +g7 = () => {};
++
++// Chalkline: the board uses a transparent canvas over its CSS dot grid.
++// When Background is checked, use Excalidraw's default white for the export.
++// Its dark export mode applies the usual color filter to that white fill.
++var chalklineExportBackgroundColor = (enabled, color) =>
++  enabled && color === "transparent" ? "#ffffff" : color;
++
++var chalklineOriginalExportToCanvas = pp;
++pp = (elements, appState, files, settings, ...args) =>
++  chalklineOriginalExportToCanvas(elements, appState, files, {
++    ...settings,
++    viewBackgroundColor: chalklineExportBackgroundColor(
++      settings.exportBackground, settings.viewBackgroundColor),
++  }, ...args);
++
++var chalklineOriginalExportToSvg = up;
++up = (elements, appState, ...args) =>
++  chalklineOriginalExportToSvg(elements, {
++    ...appState,
++    viewBackgroundColor: chalklineExportBackgroundColor(
++      appState.exportBackground, appState.viewBackgroundColor),
++  }, ...args);

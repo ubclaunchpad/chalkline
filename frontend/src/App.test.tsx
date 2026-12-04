@@ -23,6 +23,7 @@ interface MockExcalidrawProps {
   initialData?: {
     appState?: {
       viewBackgroundColor?: string
+      exportBackground?: boolean
       gridSize?: number
       gridStep?: number
     }
@@ -169,6 +170,7 @@ describe('App scene synchronization', () => {
       // Transparent, so the bg-canvas token shows instead of Excalidraw's
       // dark-mode inversion of a painted background.
       viewBackgroundColor: 'transparent',
+      exportBackground: false,
       gridSize: 20,
       gridStep: 1,
     })
@@ -223,6 +225,14 @@ describe('App scene synchronization', () => {
     expect(document.activeElement).toBe(
       screen.getByRole('searchbox', { name: 'Search components' }),
     )
+  })
+
+  it('starts with a transparent board canvas and a transparent image export', () => {
+    render(<App />)
+
+    expect(mockExcalidraw.props?.initialData).toMatchObject({
+      appState: { viewBackgroundColor: 'transparent', exportBackground: false },
+    })
   })
 
   it('keeps the same editor scene when the component panel is toggled', () => {

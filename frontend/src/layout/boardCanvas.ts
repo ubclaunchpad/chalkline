@@ -19,6 +19,8 @@ export const MIN_DOT_SPACING = 10
 export const BOARD_INITIAL_DATA = {
   appState: {
     viewBackgroundColor: 'transparent',
+    // Image exports start with Background unchecked, so they stay transparent.
+    exportBackground: false,
     gridSize: BOARD_GRID_SIZE,
     gridStep: 1,
   },

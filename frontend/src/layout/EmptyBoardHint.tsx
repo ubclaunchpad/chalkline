@@ -32,7 +32,7 @@ function ChalkArrow() {
 /**
  * Shown in the middle of an empty board, following Figma "09 · On the
  * board": one handwritten line, an arrow towards the toolbar, and the next
- * step. 
+ * step.
  */
 export function EmptyBoardHint({ api, onAddComponent }: EmptyBoardHintProps) {
   const hasContent = useBoardHasContent(api)

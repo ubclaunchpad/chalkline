@@ -9,12 +9,32 @@
   display: none;
 }
 
-/* The board design has no main menu, library or shape properties panel
-   (stroke, fill, sloppiness). display: none also takes them out of the tab
-   order. Component styles come from the catalog, never from this panel. */
-.excalidraw .main-menu-trigger,
+/* The board design has no library or shape properties panel (stroke, fill,
+   sloppiness). display: none also takes them out of the tab order. Component
+   styles come from the catalog, never from this panel. */
 .excalidraw .default-sidebar-trigger,
 .excalidraw .App-menu__left {
+  display: none;
+}
+
+/* The main menu stays until Chalkline has its own export (#97), since Export
+   image lives there. Hide its social group and the two dividers that frame it. */
+.excalidraw
+  .dropdown-menu-container
+  > .dropdown-menu-group:has(
+    > a[href='https://github.com/excalidraw/excalidraw']
+  ),
+.excalidraw
+  .dropdown-menu-container
+  > div:has(
+    + .dropdown-menu-group > a[href='https://github.com/excalidraw/excalidraw']
+  ),
+.excalidraw
+  .dropdown-menu-container
+  > .dropdown-menu-group:has(
+    > a[href='https://github.com/excalidraw/excalidraw']
+  )
+  + div {
   display: none;
 }
 
