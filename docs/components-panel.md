@@ -92,4 +92,12 @@ Feature: Components panel
   Scenario: The panel does not cover board controls
     Given the components panel is open on a desktop screen
     Then the floating toolbar and zoom controls are not under the panel
+
+  Scenario: Adding components while the board catches up
+    Given I have just joined or reconnected to a board
+    While the board is catching up
+    Then every component tile is disabled and cannot be dragged
+    And I can still search the panel
+    When the board has caught up
+    Then the tiles work again
 ```

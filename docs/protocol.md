@@ -135,7 +135,7 @@ blocking other participants or silently discarding edits. Writes have a
 10-second timeout. Cancellation stops both loops without closing the outgoing
 channel, avoiding sends to a closed channel during concurrent broadcasts.
 Server shutdown also cancels active connections. A reconnecting client receives
-the room's snapshot; how the browser catches up is #51.
+the room's snapshot; see [How the browser catches up](#how-the-browser-catches-up).
 
 ## Joining a board
 
@@ -170,16 +170,82 @@ rectangle becomes a 573-byte tombstone). Measured on generated boards, 1 MiB
 holds about 300 labeled boxes and 600 arrows. A forwarded change can be about
 40 bytes over 1 MiB, because the server adds `from`.
 
-**What #51 must do with the snapshot:**
+### How the browser catches up
 
-1. Stay read-only ("catching up") until a valid `snapshot` arrives. Never
-   become editable from an invalid or incomplete transfer.
-2. Merge the snapshot into the local board; never replace the board with it.
-   Then send back locally authored revisions that beat the snapshot. The server
-   restores durable data from PostgreSQL; unsent or uncommitted local revisions
-   still need reconciliation through #51.
-3. If the snapshot arrives before the editor is ready, hold it until it can be
-   applied.
+The browser applies the snapshot on every join and reconnect (#51):
+
+1. **Read-only until caught up.** The board is editable only after a valid
+   `snapshot` from the current socket has been applied. Until then Excalidraw
+   is in view mode (panning and zooming still work), and Chalkline's own edits
+   are refused: adding or dropping components, the toolbar's drawing tools,
+   and property-panel saves. Image and file drops are stopped before they
+   reach Excalidraw, whose drop handler ignores view mode. A panel value whose
+   save was refused is saved once editing resumes. The status reads
+   "Connecting…", "Catching up…", "Connected" or "Reconnecting…". An invalid
+   snapshot leaves the board catching up; it never becomes editable from one.
+   "Connected" only means caught up; it never means saved.
+2. **Hold the snapshot until the editor is ready.** The snapshot usually
+   arrives before Excalidraw has loaded. `trackCatchUp` (`catchUp.ts`) listens
+   from the moment the connection is created, holds the snapshot and any later
+   changes (merged by the version rule), and hands them to scene sync when it
+   attaches. Scene sync attaches only once Excalidraw has finished loading
+   (`appState.isLoading` is false): Excalidraw hands out its API earlier, and
+   its load ends by replacing the scene with `initialData`'s elements, which
+   would wipe a snapshot applied before it. A held snapshot is dropped with
+   its socket; the next socket sends its own.
+3. **Merge, never replace.** Scene sync merges the snapshot into the local
+   board with `mergeElements`, outside undo history, and doesn't echo the
+   applied elements back.
+4. **Resend what the room missed.** `localWinners` (`sceneSync.ts`) picks local
+   elements that beat the room's copy or that the room has never seen, such as
+   a batch that was dropped because the socket closed. Only those are sent, not
+   the whole board. The version rule keeps a room deletion from being undone. A
+   shape created and deleted locally that the room never saw is not sent.
+
+This is temporary page state. Closing or reloading the tab loses unsent edits;
+durable recovery is the server's (#48).
+
+```gherkin
+Scenario: Joining a board that already has shapes
+  Given Alice has added a database and a cache to the board
+  When Bob opens the board
+  Then Bob sees "Catching up…" and cannot edit
+  And then Bob sees the database and the cache, with their settings
+  And Bob can edit
+
+Scenario: Reloading the page
+  Given Alice has shapes on the board
+  When Alice reloads the page
+  Then Alice sees her shapes again
+  And the status doesn't read "Connected" before her shapes are on screen
+
+Scenario: Reconnecting after other people edited
+  Given Alice and Bob are on the same board
+  And Bob loses his connection
+  When Alice edits and deletes shapes
+  And Bob reconnects
+  Then Bob sees "Reconnecting…" and cannot edit until he has caught up
+  And Bob's board matches Alice's
+
+Scenario: An edit that was waiting to send when the connection dropped
+  Given Alice's latest edit was waiting to send when her connection dropped
+  When Alice reconnects
+  Then her edit reaches Bob
+  And no shape is duplicated, echoed back, or brought back after a delete
+
+Scenario: A missing or invalid snapshot
+  Given Bob's connection is open
+  When his snapshot has not arrived or is invalid
+  Then Bob cannot draw, delete, paste, undo, add or drop components, or save settings
+```
+
+| Scenario | Automated in |
+| --- | --- |
+| Joining a board that already has shapes | `App.test.tsx`, `catchUp.test.ts`; two windows, manual |
+| Reloading the page | `App.test.tsx` (including a snapshot that arrives before Excalidraw has loaded), `useSceneSync.test.ts` (`whenEditorLoaded`); manual |
+| Reconnecting after other people edited | `catchUp.test.ts`, `useSceneSync.test.ts`, `App.test.tsx`; manual |
+| An edit waiting to send when the connection dropped | `useSceneSync.test.ts`, `sceneSync.test.ts` (`localWinners`) |
+| A missing or invalid snapshot | `catchUp.test.ts`, `App.test.tsx`, `useCanvasDrop.test.ts`, `useComponentPanel.test.ts` |
 
 ## Sending changes
 
@@ -200,9 +266,11 @@ which one an error refers to.
 
 ## Known limits
 
-- **Blank canvas until #51:** today's browser ignores `snapshot`.
 - **A rejected change is lost for everyone else:** one bad element rejects its
-  whole batch, and today's browser ignores `error` and never re-sends.
+  whole batch, and today's browser ignores `error` and never re-sends. This
+  includes edits resent after a reconnect (#74 will report errors).
+- **A large resend is not split:** edits resent after a reconnect go in one
+  `change`. A resend over 1 MiB is rejected with `message_too_large`.
 - **A full board stays full:** deletes free almost nothing, so a board at the
   new-element limit takes no new shapes while the room lives.
 - **Uncommitted edits can be lost in a crash:** the join snapshot restores the
@@ -339,5 +407,5 @@ On a log failure, the server retains pending data, sends `persistence_unavailabl
 to connected clients, and rejects further changes until the queue is committed.
 Rejected submissions echo their `batchId` when available. Cursors remain transient
 and continue to flow. No saved acknowledgment or new frontend UI is introduced;
-#51 must handle rejected local work. See the architecture storage contract for
+the browser does not yet report rejected local work (#74). See the architecture storage contract for
 retry, backpressure, checkpoint, and shutdown details.

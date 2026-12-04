@@ -18,7 +18,12 @@ import { PropertyPanel } from './properties/PropertyPanel'
 import { useComponentPanel } from './properties/useComponentPanel'
 import { BoardConnectionProvider } from './realtime/BoardConnectionProvider'
 import { ConnectionStatus } from './realtime/ConnectionStatus'
-import { getBoardId, useBoardConnection } from './realtime/useBoardConnection'
+import {
+  getBoardId,
+  useBoardCatchUp,
+  useBoardConnection,
+  useBoardReadiness,
+} from './realtime/useBoardConnection'
 import { useSceneSync } from './realtime/useSceneSync'
 import { Sidebar } from './sidebar/Sidebar'
 import { useCanvasDropHandlers } from './sidebar/useCanvasDrop'
@@ -27,6 +32,10 @@ import { FloatingToolbar } from './toolbar/FloatingToolbar'
 
 function BoardCanvas() {
   const connection = useBoardConnection()
+  const catchUp = useBoardCatchUp()
+  // Editing waits until the room's board is on screen, so edits can't be
+  // made against a blank or stale board and then lost.
+  const canEdit = useBoardReadiness() === 'ready'
   const [excalidrawApi, setExcalidrawApi] =
     useState<ExcalidrawImperativeAPI | null>(null)
   const [identity, setIdentity] = useState(loadIdentity)
@@ -61,9 +70,12 @@ function BoardCanvas() {
   const toggleComponents = () => {
     setComponentsOpen((open) => !open)
   }
-  const handleSceneChange = useSceneSync(connection, excalidrawApi)
-  const { onDragOver, onDrop } = useCanvasDropHandlers(excalidrawApi)
-  const panel = useComponentPanel(excalidrawApi)
+  const handleSceneChange = useSceneSync(connection, catchUp, excalidrawApi)
+  const { onDragOver, onDrop, onDropCapture } = useCanvasDropHandlers(
+    excalidrawApi,
+    canEdit,
+  )
+  const panel = useComponentPanel(excalidrawApi, canEdit)
   const syncDotGrid = useDotGrid(canvasRef)
   const [zoom, setZoom] = useState(1)
   const onScrollChange = useCallback(
@@ -120,7 +132,11 @@ function BoardCanvas() {
         />
       }
       leftPanel={
-        <Sidebar excalidrawAPI={excalidrawApi} onClose={closeComponents} />
+        <Sidebar
+          excalidrawAPI={excalidrawApi}
+          disabled={!canEdit}
+          onClose={closeComponents}
+        />
       }
       leftPanelOpen={componentsOpen}
       rightPanel={
@@ -129,6 +145,7 @@ function BoardCanvas() {
             elementId={panel.selection.element.id}
             data={panel.selection.data}
             errors={panel.errors}
+            disabled={!canEdit}
             onChange={panel.save}
           />
         )
@@ -140,11 +157,13 @@ function BoardCanvas() {
         className="board-canvas relative h-full w-full"
         onDragOver={onDragOver}
         onDrop={onDrop}
+        onDropCapture={onDropCapture}
       >
         <Excalidraw
           excalidrawAPI={setExcalidrawApi}
           onPointerUpdate={onPointerUpdate}
           theme={DEFAULT_THEME}
+          viewModeEnabled={!canEdit}
           onChange={(elements, appState) => {
             handleSceneChange(elements)
             panel.onSceneChange(elements, appState)
@@ -152,11 +171,15 @@ function BoardCanvas() {
           onScrollChange={onScrollChange}
           {...BOARD_CANVAS_PROPS}
         />
-        <EmptyBoardHint api={excalidrawApi} onAddComponent={addComponent} />
+        {/* Waits for the room's board, so it never flashes before the board arrives. */}
+        {canEdit && (
+          <EmptyBoardHint api={excalidrawApi} onAddComponent={addComponent} />
+        )}
         <FloatingToolbar
           api={excalidrawApi}
           componentsOpen={componentsOpen}
           onToggleComponents={toggleComponents}
+          readOnly={!canEdit}
         />
         <ZoomControls api={excalidrawApi} zoom={zoom} />
       </div>

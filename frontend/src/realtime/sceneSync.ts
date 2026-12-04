@@ -77,6 +77,27 @@ export const mergeElements = (
   return [...winners.values()].sort(compareElementOrder)
 }
 
+/**
+ * Returns the local elements the room doesn't have yet: those that beat the
+ * room's copy, or that the room has never seen. After a reconnect these are
+ * edits the server missed, such as a batch dropped with the old socket.
+ *
+ * A shape created and deleted locally without ever reaching the room is
+ * skipped, so the room doesn't fill with tombstones it never needed.
+ */
+export const localWinners = (
+  local: readonly OrderedExcalidrawElement[],
+  room: readonly OrderedExcalidrawElement[],
+): OrderedExcalidrawElement[] => {
+  const roomById = new Map(room.map((element) => [element.id, element]))
+
+  return local.filter((element) => {
+    const roomElement = roomById.get(element.id)
+    if (!roomElement) return !element.isDeleted
+    return shouldReplaceElement(roomElement, element)
+  })
+}
+
 export interface RemoteUpdateTracker {
   remember(elements: readonly OrderedExcalidrawElement[]): void
   filter(

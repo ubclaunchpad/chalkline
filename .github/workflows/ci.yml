@@ -41,7 +41,12 @@ jobs:
         with:
           # Use the exact Bun version from package.json's packageManager field.
           bun-version-file: frontend/package.json
-      - run: make install
+      - name: Install frontend dependencies
+        run: |
+          if ! make install; then
+            echo '::warning::Frontend dependency install failed. Retrying once with the frozen lockfile.'
+            make install
+          fi
       - run: make check-web
 
   server:

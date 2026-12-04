@@ -13,6 +13,8 @@ import { groupEntries } from './groups'
 
 interface SidebarProps {
   excalidrawAPI: ExcalidrawImperativeAPI | null
+  // True while the board catches up; components can't be added then.
+  disabled?: boolean
   onClose: () => void
 }
 
@@ -23,7 +25,11 @@ interface SidebarProps {
  * closes it from inside. On narrow screens BoardLayout floats its wrapper over
  * the canvas and draws the card's border instead.
  */
-export function Sidebar({ excalidrawAPI, onClose }: SidebarProps) {
+export function Sidebar({
+  excalidrawAPI,
+  disabled = false,
+  onClose,
+}: SidebarProps) {
   const [query, setQuery] = useState('')
   const searchId = useId()
   const groups = groupEntries(query)
@@ -91,6 +97,7 @@ export function Sidebar({ excalidrawAPI, onClose }: SidebarProps) {
                     <ComponentTile
                       entry={entry}
                       excalidrawAPI={excalidrawAPI}
+                      disabled={disabled}
                     />
                   </li>
                 ))}
@@ -139,14 +146,17 @@ function ComponentIcon({ src }: { src: string }) {
 function ComponentTile({
   entry,
   excalidrawAPI,
+  disabled,
 }: {
   entry: CatalogEntry
   excalidrawAPI: ExcalidrawImperativeAPI | null
+  disabled: boolean
 }) {
   return (
     <button
       type="button"
-      draggable
+      draggable={!disabled}
+      disabled={disabled}
       onDragStart={(event) => {
         event.dataTransfer.setData(COMPONENT_DRAG_MIME, entry.kind)
         event.dataTransfer.effectAllowed = 'copy'
@@ -158,7 +168,7 @@ function ComponentTile({
       }}
       aria-label={`Add ${entry.label}: ${entry.description}`}
       title={entry.description}
-      className="flex min-h-14 w-full flex-col items-center justify-center gap-1 rounded-md border border-border bg-surface px-1 py-2 text-center transition-colors hover:border-border-strong hover:bg-surface-overlay focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring active:bg-surface-selected"
+      className="flex min-h-14 w-full flex-col items-center justify-center gap-1 rounded-md border border-border bg-surface px-1 py-2 text-center transition-colors hover:border-border-strong hover:bg-surface-overlay focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring active:bg-surface-selected disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-border disabled:hover:bg-surface disabled:active:bg-surface"
     >
       <ComponentIcon src={COMPONENT_ICONS[entry.kind]} />
       <span className="line-clamp-2 text-xs leading-[0.875rem] text-ink-muted">

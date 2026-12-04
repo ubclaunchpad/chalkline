@@ -77,9 +77,10 @@ the Gaegu line "start by dragging a component onto the board", a chalk-style
 arrow towards the toolbar, and an outlined **Add component** button. Figma's
 second button, **Browse templates**, comes with templates (#92). The arrow is
 hidden once the toolbar is moved off the left edge, since it would point at
-nothing. The button opens the components panel if it is closed and moves focus into it: to
-the search box once the panel has one, otherwise the first component. Only the
-button takes pointer events, so people can still draw behind the hint. It
+nothing. The button opens the components panel if it is closed and moves focus
+to its search box. Only the button takes pointer events, so people can still
+draw behind the hint. It waits until the board has caught up after joining or
+reconnecting, so it never flashes over a board that is still loading. It
 disappears as soon as anyone adds a shape, including a collaborator, and comes
 back if every shape is deleted.
 
@@ -206,6 +207,11 @@ Feature: Empty board
     Then the hint disappears
     When every shape is deleted
     Then the hint comes back
+
+  Scenario: No hint before the board arrives
+    Given I open a board that already has shapes
+    While the board is catching up
+    Then the empty-board hint is not shown
 
   Scenario: Drawing behind the hint
     Given the board is empty

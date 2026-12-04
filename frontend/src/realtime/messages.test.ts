@@ -17,6 +17,22 @@ describe('parseServerMessage', () => {
       expect(parseServerMessage(JSON.stringify(message))).toEqual(message)
     })
 
+    it('parses snapshot', () => {
+      const message = {
+        type: 'snapshot',
+        elements: [
+          { id: 'shape-1', version: 3 },
+          { id: 'gone', version: 2, isDeleted: true },
+        ],
+      }
+      expect(parseServerMessage(JSON.stringify(message))).toEqual(message)
+    })
+
+    it('parses the snapshot of an empty board', () => {
+      const message = { type: 'snapshot', elements: [] }
+      expect(parseServerMessage(JSON.stringify(message))).toEqual(message)
+    })
+
     it('parses change with no elements', () => {
       const message = { type: 'change', from: 'c_91bd', elements: [] }
       expect(parseServerMessage(JSON.stringify(message))).toEqual(message)
@@ -75,6 +91,12 @@ describe('parseServerMessage', () => {
       ['a type that is not a string', '{"type":1}'],
       ['welcome without clientId', '{"type":"welcome"}'],
       ['welcome with a numeric clientId', '{"type":"welcome","clientId":7}'],
+      ['snapshot without elements', '{"type":"snapshot"}'],
+      [
+        'snapshot with elements that are not an array',
+        '{"type":"snapshot","elements":{}}',
+      ],
+      ['snapshot with null elements', '{"type":"snapshot","elements":null}'],
       ['change without from', '{"type":"change","elements":[]}'],
       ['change without elements', '{"type":"change","from":"c_1"}'],
       [

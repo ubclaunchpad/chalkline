@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   changedElements,
   createRemoteUpdateTracker,
+  localWinners,
   mergeElements,
 } from './sceneSync'
 
@@ -173,6 +174,63 @@ describe('mergeElements', () => {
     expect(() => mergeElements(local, incoming)).not.toThrow()
     expect(local.map((element) => element.id)).toEqual(['local'])
     expect(incoming.map((element) => element.id)).toEqual(['incoming'])
+  })
+})
+
+describe('localWinners', () => {
+  it('returns nothing when the local board matches the room', () => {
+    const shape = rectangle({ id: 'shape' })
+
+    expect(localWinners([shape], [shape])).toEqual([])
+  })
+
+  it('returns a local element with a higher version', () => {
+    const local = rectangle({ id: 'shape', version: 3 })
+    const room = rectangle({ id: 'shape', version: 2 })
+
+    expect(localWinners([local], [room])).toEqual([local])
+  })
+
+  it('returns a local element that wins a version tie', () => {
+    const local = rectangle({ id: 'shape', version: 2, versionNonce: 5 })
+    const room = rectangle({ id: 'shape', version: 2, versionNonce: 9 })
+
+    expect(localWinners([local], [room])).toEqual([local])
+  })
+
+  it('skips a local element that loses to the room', () => {
+    const lower = rectangle({ id: 'a', version: 1 })
+    const tieLoser = rectangle({ id: 'b', version: 2, versionNonce: 9 })
+
+    expect(
+      localWinners(
+        [lower, tieLoser],
+        [
+          rectangle({ id: 'a', version: 2 }),
+          rectangle({ id: 'b', version: 2, versionNonce: 5 }),
+        ],
+      ),
+    ).toEqual([])
+  })
+
+  it('returns a live element the room has never seen', () => {
+    const fresh = rectangle({ id: 'fresh' })
+
+    expect(localWinners([fresh], [])).toEqual([fresh])
+  })
+
+  it('skips a deleted element the room has never seen', () => {
+    expect(
+      localWinners([rectangle({ id: 'temp', isDeleted: true })], []),
+    ).toEqual([])
+  })
+
+  it('returns a local deletion that beats the room', () => {
+    const deletion = rectangle({ id: 'shape', version: 4, isDeleted: true })
+
+    expect(
+      localWinners([deletion], [rectangle({ id: 'shape', version: 3 })]),
+    ).toEqual([deletion])
   })
 })
 

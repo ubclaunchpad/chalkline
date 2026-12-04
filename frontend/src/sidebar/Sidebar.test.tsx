@@ -142,4 +142,21 @@ describe('Sidebar', () => {
 
     expect(addComponentAtCenter).not.toHaveBeenCalled()
   })
+
+  it('disables the tiles but keeps search while the board catches up', () => {
+    render(<Sidebar excalidrawAPI={api} disabled onClose={vi.fn()} />)
+    const cache = screen.getByRole<HTMLButtonElement>('button', {
+      name: /^Add Cache:/,
+    })
+
+    expect(cache.disabled).toBe(true)
+    expect(cache.getAttribute('draggable')).toBe('false')
+    fireEvent.click(cache)
+    expect(addComponentAtCenter).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByRole('searchbox'), {
+      target: { value: 'queue' },
+    })
+    expect(screen.queryByRole('button', { name: /^Add Cache:/ })).toBeNull()
+  })
 })

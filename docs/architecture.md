@@ -84,8 +84,10 @@ A checkpoint failure alone does not pause editing because the log is durable.
 
 A crash can lose any uncommitted changes; 250 ms is a scheduling interval, not a
 maximum loss guarantee. No message claims that an edit is saved before commit.
-Existing clients may still show local edits rejected during an outage; browser
-recovery/read-only behavior is #51, and saved-state UI is separate work.
+Existing clients may still show local edits rejected during an outage. Browsers
+go read-only while they catch up after a reconnect (see the
+[protocol](protocol.md#how-the-browser-catches-up)), but don't yet report
+rejected edits (#74). Saved-state UI is separate work.
 
 `LoadBoard` reads a consistent snapshot and contiguous log tail. Concurrent joins
 share one load outside hub/room locks. Only `ErrNotFound` starts an empty board;
@@ -133,8 +135,8 @@ Run `make db-up`, `make db-migrate`, and `make check-server` with the local
 `DATABASE_URL` configured. CI provisions a PostgreSQL service and runs migrations
 before the server checks. Store tests use unique board IDs; database tests skip
 locally when `DATABASE_URL` is absent. WebSocket tests replace the hub/server
-and verify the recovered join snapshot;
-visual rendering of that snapshot still depends on #51.
+and verify the recovered join snapshot; the browser applies it through
+`catchUp.ts` and `useSceneSync.ts`.
 
 ### Batched writes and exact JSON
 
