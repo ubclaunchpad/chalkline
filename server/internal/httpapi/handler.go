@@ -9,10 +9,17 @@ import (
 )
 
 // NewHandler returns the HTTP routes served by Chalkline.
-func NewHandler(hub *realtime.Hub) http.Handler {
+func NewHandler(hub *realtime.Hub, frontend http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handleHealthz)
 	mux.HandleFunc("GET /ws", hub.HandleWebSocket)
+	// Reserved server paths must never fall through to the frontend's HTML.
+	for _, route := range []string{"/api", "/api/", "/ws/", "/healthz/"} {
+		mux.Handle("GET "+route, http.NotFoundHandler())
+	}
+	if frontend != nil {
+		mux.Handle("GET /", frontend)
+	}
 	return mux
 }
 

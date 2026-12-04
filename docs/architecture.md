@@ -15,6 +15,19 @@ The frontend uses React, strict TypeScript, Tailwind, a design system built with
 
 Components' `customData` is edited in the [property panel](property-panel.md), which also describes how concurrent edits to one component combine.
 
+For container deployments, the Go server also serves the built frontend from
+`FRONTEND_DIR`, so assets, API routes, and WebSockets share one origin. Leaving
+that variable unset preserves the Vite development server workflow. The
+multi-stage application image runs only Go; PostgreSQL remains a separate service.
+See [container build and run instructions](deploy.md).
+
+The test deployment uses Docker Compose for the app and a Caddy HTTPS proxy,
+connected to the existing staging Postgres container through an external Docker
+network. The image also packages the pinned Goose CLI and SQL migrations for an
+explicit one-off pre-deployment step. An opt-in publishing workflow runs CI before
+publishing Arm64 images; a separate VM command deploys an immutable image digest.
+Runtime credentials remain outside the repository.
+
 ## Semantic graph
 
 `deriveGraph(elements)` in `frontend/src/graph/` turns the Excalidraw scene into a graph. It is a pure function with no React or network state, so the scene stays the only board document and the graph is rebuilt whenever it is needed.

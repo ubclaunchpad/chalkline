@@ -3,3 +3,4 @@
 .env
 # Filled-in server settings; only deploy/*.example is tracked.
 deploy/*.env
+__pycache__/

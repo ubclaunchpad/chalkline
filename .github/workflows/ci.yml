@@ -5,6 +5,7 @@
 name: CI
 
 on:
+  workflow_call:
   pull_request:
     branches: [main, dev]
   # Re-check after merging, because two PRs that each passed alone can still
@@ -19,7 +20,7 @@ permissions:
 # A new push to a PR cancels that PR's older, now-irrelevant run. Runs on
 # dev and main are never cancelled, so every merged commit gets a result.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Third-party actions are pinned to a full commit SHA rather than a tag. A tag
@@ -80,6 +81,7 @@ jobs:
           cache: false
       - run: make db-migrate
       - run: make check-server
+      - run: make docker-build
 
   workflows:
     name: Workflows (actionlint)
@@ -94,3 +96,4 @@ jobs:
           go-version-file: server/go.mod
           cache: false
       - run: make check-workflows
+      - run: make check-deploy
