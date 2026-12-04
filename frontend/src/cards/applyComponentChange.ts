@@ -1,7 +1,8 @@
-// One entry point for changing a component's name or settings, from the
-// settings panel or from the card on the board. It validates the change with
-// updateComponent and, for a new card, also rewrites the card's name and
-// detail lines. The caller writes everything returned in a single
+// Changing a component's name or settings and keeping a new card's text in
+// step. Renaming on the card uses applyComponentChange: it validates the
+// change with updateComponent and, for a new card, also rewrites the card's
+// name and secondary lines. The settings panel keeps its own save (which
+// handles its error display) and adds refreshCardText to the same update. The caller writes everything returned in a single
 // updateScene, so the change is one undo step and one sync message, and only
 // the window where the person typed writes it (other windows just receive it).
 

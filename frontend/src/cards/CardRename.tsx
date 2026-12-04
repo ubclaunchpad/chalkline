@@ -43,10 +43,13 @@ function findNameLine(
     : null
 }
 
-/** The message shown under the box: the panel's message for the name field. */
+/**
+ * The message shown under the box: the panel's message for the name field
+ * ("is required"), led by the field's name because the box has no label.
+ */
 function renameError(problems: readonly string[]): string {
   const errors = fieldErrors(problems)
-  return Object.hasOwn(errors, 'name') ? errors.name : problems[0]
+  return Object.hasOwn(errors, 'name') ? `Name ${errors.name}` : problems[0]
 }
 
 interface Editing {

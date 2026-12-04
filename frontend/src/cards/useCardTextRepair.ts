@@ -19,9 +19,17 @@ const sceneFingerprint = (elements: readonly OrderedExcalidrawElement[]) =>
     elements.length,
   )
 
-export function useCardTextRepair(api: ExcalidrawImperativeAPI | null): void {
+/**
+ * `editable` is false while the board is still loading or reconnecting: the
+ * board is read-only then and may be incomplete, so nothing is written. Once
+ * it turns true, every card is checked straight away.
+ */
+export function useCardTextRepair(
+  api: ExcalidrawImperativeAPI | null,
+  editable: boolean,
+): void {
   useEffect(() => {
-    if (!api) {
+    if (!api || !editable) {
       return
     }
     const repaired: RepairedVersions = new Map()
@@ -53,5 +61,5 @@ export function useCardTextRepair(api: ExcalidrawImperativeAPI | null): void {
       unsubscribe()
       cancelAnimationFrame(frame)
     }
-  }, [api])
+  }, [api, editable])
 }

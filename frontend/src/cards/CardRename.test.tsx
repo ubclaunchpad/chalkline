@@ -5,6 +5,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CardRename } from './CardRename.tsx'
+import { ComponentCards } from './ComponentCards.tsx'
+import { CARD, DETAIL_WIDTH, NAME_WIDTH } from './cardLook.ts'
 import { cardAt, cardPartData, type CardPart } from './cardParts.ts'
 
 // The real package needs a browser canvas to load. The coordinate helpers use
@@ -51,42 +53,59 @@ const element = (fields: Record<string, unknown>) =>
 const text = (
   id: string,
   kind: CardPart,
-  box: { x: number; y: number; width: number; height: number },
+  line: { x: number; y: number; fontSize: number },
+  width: number,
   value: string,
 ) =>
   element({
     id,
     type: 'text',
-    ...box,
-    fontSize: 16,
+    x: line.x,
+    y: line.y,
+    width,
+    // Excalidraw draws Nunito text 1.35 lines tall.
+    height: line.fontSize * 1.35,
+    fontSize: line.fontSize,
     text: value,
     originalText: value,
     customData: cardPartData(kind),
   })
 
-// A card at (0, 0), 240x84. Name line: x 44-224, y 16-36. Detail line:
-// x 16-224, y 48-64.
+// A new card at (0, 0), laid out like createComponentSkeletons does: the chip
+// on the left, the name line at x 78-260, y 20-41.6 and the secondary line
+// below it at y 46-63.6. Its text already matches its data.
 const card = () => [
   element({
     id: 'box',
     type: 'rectangle',
     x: 0,
     y: 0,
-    width: 240,
-    height: 84,
+    width: CARD.width,
+    height: CARD.height,
     customData: database,
   }),
-  text('name', 'name', { x: 44, y: 16, width: 180, height: 20 }, 'orders'),
-  text(
-    'detail',
-    'detail',
-    { x: 16, y: 48, width: 208, height: 16 },
-    'PostgreSQL · 1 replica',
-  ),
+  element({
+    id: 'icon',
+    type: 'image',
+    x: CARD.icon.x,
+    y: CARD.icon.y,
+    width: CARD.icon.size,
+    height: CARD.icon.size,
+    customData: cardPartData('icon'),
+  }),
+  text('name', 'name', CARD.name, NAME_WIDTH, 'orders'),
+  text('detail', 'detail', CARD.detail, DETAIL_WIDTH, 'PostgreSQL'),
 ]
+
+// Points on the card, in scene units.
+const ON_NAME = { x: 100, y: 30 }
+const ON_DETAIL = { x: 100, y: 55 }
+const ON_CHIP = { x: 40, y: 40 }
+const ON_BODY = { x: 270, y: 80 }
 
 let scene: OrderedExcalidrawElement[] = []
 let tool = 'selection'
+let viewMode = false
 let sceneListeners: (() => void)[] = []
 const updateScene = vi.fn(
   ({ elements }: { elements: OrderedExcalidrawElement[] }) => {
@@ -94,9 +113,10 @@ const updateScene = vi.fn(
   },
 )
 const api = {
+  addFiles: () => undefined,
   getAppState: () => ({
     activeTool: { type: tool },
-    viewModeEnabled: false,
+    viewModeEnabled: viewMode,
     editingTextElement: null,
     zoom: { value: 1 },
   }),
@@ -148,7 +168,7 @@ const doubleClick = (x: number, y: number, target?: HTMLElement) =>
 // Double-clicks the card's name line and returns the rename box.
 const openRename = () => {
   render(<Board />)
-  doubleClick(60, 25)
+  doubleClick(ON_NAME.x, ON_NAME.y)
   return screen.getByRole('textbox')
 }
 
@@ -163,6 +183,7 @@ const nameOf = (id: string) => {
 beforeEach(() => {
   scene = card()
   tool = 'selection'
+  viewMode = false
   sceneListeners = []
   updateScene.mockClear()
   excalidrawDoubleClick.mockClear()
@@ -183,8 +204,8 @@ describe('CardRename', () => {
   it('sizes the box from the name line', () => {
     const box = openRename()
 
-    expect(box.parentElement?.style.width).toBe('180px')
-    expect(box.style.fontSize).toBe('16px')
+    expect(box.parentElement?.style.width).toBe(`${String(NAME_WIDTH)}px`)
+    expect(box.style.fontSize).toBe(`${String(CARD.name.fontSize)}px`)
   })
 
   it('saves once on Enter and returns focus to the board', () => {
@@ -219,7 +240,7 @@ describe('CardRename', () => {
     fireEvent.change(box, { target: { value: '   ' } })
     fireEvent.keyDown(box, { key: 'Enter' })
 
-    expect(screen.getByRole('alert').textContent).toBe('name is required')
+    expect(screen.getByRole('alert').textContent).toBe('Name is required')
     expect(box.getAttribute('aria-invalid')).toBe('true')
     expect(updateScene).not.toHaveBeenCalled()
   })
@@ -285,8 +306,9 @@ describe('CardRename', () => {
     // Excalidraw would enter the card's group, and a second double-click
     // would add a stray label inside the card.
     render(<Board />)
-    doubleClick(30, 56) // detail line
-    doubleClick(230, 76) // card body
+    doubleClick(ON_DETAIL.x, ON_DETAIL.y)
+    doubleClick(ON_CHIP.x, ON_CHIP.y)
+    doubleClick(ON_BODY.x, ON_BODY.y)
 
     expect(screen.queryByRole('textbox')).toBeNull()
     expect(excalidrawDoubleClick).not.toHaveBeenCalled()
@@ -313,7 +335,7 @@ describe('CardRename', () => {
       }),
     ]
     render(<Board />)
-    doubleClick(60, 25)
+    doubleClick(ON_NAME.x, ON_NAME.y)
 
     expect(screen.queryByRole('textbox')).toBeNull()
     expect(excalidrawDoubleClick).toHaveBeenCalledTimes(1)
@@ -321,7 +343,19 @@ describe('CardRename', () => {
 
   it('ignores double-clicks on controls over the board', () => {
     render(<Board />)
-    doubleClick(60, 25, screen.getByRole('button', { name: 'Zoom in' }))
+    doubleClick(
+      ON_NAME.x,
+      ON_NAME.y,
+      screen.getByRole('button', { name: 'Zoom in' }),
+    )
+
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  it('ignores double-clicks while Excalidraw is in view mode', () => {
+    viewMode = true
+    render(<Board />)
+    doubleClick(ON_NAME.x, ON_NAME.y)
 
     expect(screen.queryByRole('textbox')).toBeNull()
   })
@@ -329,7 +363,7 @@ describe('CardRename', () => {
   it('ignores double-clicks while another tool is active', () => {
     tool = 'rectangle'
     render(<Board />)
-    doubleClick(60, 25)
+    doubleClick(ON_NAME.x, ON_NAME.y)
 
     expect(screen.queryByRole('textbox')).toBeNull()
     expect(excalidrawDoubleClick).toHaveBeenCalledTimes(1)
@@ -338,11 +372,11 @@ describe('CardRename', () => {
 
 describe('cardAt', () => {
   it('finds the card and whether the point is on its name', () => {
-    expect(cardAt(card() as never, { x: 100, y: 30 })).toMatchObject({
+    expect(cardAt(card() as never, ON_NAME)).toMatchObject({
       container: { id: 'box' },
       onName: true,
     })
-    expect(cardAt(card() as never, { x: 100, y: 60 })).toMatchObject({
+    expect(cardAt(card() as never, ON_DETAIL)).toMatchObject({
       container: { id: 'box' },
       onName: false,
     })
@@ -364,7 +398,47 @@ describe('cardAt', () => {
     ]
 
     expect(cardAt(card() as never, { x: 300, y: 30 })).toBeNull()
-    expect(cardAt(rotated as never, { x: 100, y: 30 })).toBeNull()
-    expect(cardAt(old as never, { x: 100, y: 30 })).toBeNull()
+    expect(cardAt(rotated as never, ON_NAME)).toBeNull()
+    expect(cardAt(old as never, ON_NAME)).toBeNull()
+  })
+})
+
+describe('renaming while the board is read-only', () => {
+  // Like App: the card support is told whether the board can be edited
+  // (false while it loads or reconnects).
+  function Cards({ editable }: { editable: boolean }) {
+    const ref = useRef<HTMLDivElement>(null)
+    return (
+      <div ref={ref}>
+        <div className="excalidraw-container" tabIndex={-1}>
+          <canvas
+            className="excalidraw__canvas interactive"
+            data-testid="board"
+          />
+        </div>
+        <ComponentCards api={api} canvasRef={ref} editable={editable} />
+      </div>
+    )
+  }
+
+  it('does not open the rename box', () => {
+    render(<Cards editable={false} />)
+    doubleClick(ON_NAME.x, ON_NAME.y)
+
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  it('closes an open rename box without saving when the board turns read-only', () => {
+    const { rerender } = render(<Cards editable />)
+    doubleClick(ON_NAME.x, ON_NAME.y)
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: 'billing' },
+    })
+
+    rerender(<Cards editable={false} />)
+
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(updateScene).not.toHaveBeenCalled()
+    expect(nameOf('box')).toBe('orders')
   })
 })

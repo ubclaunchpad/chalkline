@@ -154,7 +154,11 @@ function BoardCanvas() {
           onToggleComponents={toggleComponents}
           readOnly={!canEdit}
         />
-        <ComponentCards api={excalidrawApi} canvasRef={canvasRef} />
+        <ComponentCards
+          api={excalidrawApi}
+          canvasRef={canvasRef}
+          editable={canEdit}
+        />
       </div>
       {!identity && (
         <NameDialog

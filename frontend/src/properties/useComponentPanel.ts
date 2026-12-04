@@ -5,6 +5,7 @@ import type {
 } from '@excalidraw/excalidraw/types'
 import { useCallback, useMemo, useState } from 'react'
 import type { ComponentData } from '../catalog/catalog.ts'
+import { refreshCardText } from '../cards/applyComponentChange.ts'
 import { relabelComponent, type Relabelled } from './componentLabel.ts'
 import {
   errorsAfterSave,
@@ -124,6 +125,11 @@ export function useComponentPanel(
       ])
       if (relabelled) {
         replacements.set(relabelled.label.id, relabelled.label)
+      }
+      // A component card's name and detail lines follow its data in the same
+      // update (none for the old boxes above).
+      for (const text of refreshCardText(elements, updated)) {
+        replacements.set(text.id, text)
       }
 
       api.updateScene({

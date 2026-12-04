@@ -81,7 +81,7 @@ const shownName = () =>
 
 const mount = () =>
   renderHook(() => {
-    useCardTextRepair(api)
+    useCardTextRepair(api, true)
   })
 
 beforeEach(() => {
@@ -156,6 +156,24 @@ describe('useCardTextRepair', () => {
     runFrames()
 
     expect(updateScene).toHaveBeenCalledTimes(1)
+  })
+
+  it('writes nothing while the board is read-only, then checks once ready', () => {
+    scene = [container('orders'), nameText('billing')]
+    const { rerender } = renderHook(
+      ({ editable }: { editable: boolean }) => {
+        useCardTextRepair(api, editable)
+      },
+      { initialProps: { editable: false } },
+    )
+    boardChanged()
+    runFrames()
+    expect(updateScene).not.toHaveBeenCalled()
+    expect(listeners).toEqual([])
+
+    rerender({ editable: true })
+
+    expect(shownName()).toBe('orders')
   })
 
   it('stops listening and drops a waiting check when unmounted', () => {

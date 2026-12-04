@@ -16,14 +16,23 @@ interface ComponentCardsProps {
   api: ExcalidrawImperativeAPI | null
   /** The element wrapping Excalidraw. */
   canvasRef: RefObject<HTMLElement | null>
+  /** False while the board is loading or reconnecting (read-only). */
+  editable: boolean
 }
 
-export function ComponentCards({ api, canvasRef }: ComponentCardsProps) {
+export function ComponentCards({
+  api,
+  canvasRef,
+  editable,
+}: ComponentCardsProps) {
   useEffect(() => {
     api?.addFiles(cardIconFiles(catalog))
   }, [api])
   useCardLabelGuard(api, canvasRef)
-  useCardTextRepair(api)
+  useCardTextRepair(api, editable)
 
-  return <CardRename api={api} canvasRef={canvasRef} />
+  // Renaming only exists while the board can be edited, like the settings
+  // panel's saves. If the board turns read-only (say, while reconnecting)
+  // with the box open, the box goes away and what was typed is not saved.
+  return editable ? <CardRename api={api} canvasRef={canvasRef} /> : null
 }
