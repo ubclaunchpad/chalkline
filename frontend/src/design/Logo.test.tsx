@@ -10,14 +10,32 @@ describe('Logo', () => {
     render(<Logo />)
 
     const logo = screen.getByRole('img', { name: 'Chalkline' })
-    expect(logo.getAttribute('width')).toBe('619')
-    expect(logo.getAttribute('height')).toBe('109')
-    expect(logo.getAttribute('src')).toContain('chalkline-wordmark.svg')
+    expect(logo.style.aspectRatio).toBe('619 / 109')
+    expect(logo.style.mask).toContain('chalkline-wordmark.svg')
+  })
+
+  it('draws in the logo colour token so it follows the theme', () => {
+    render(<Logo />)
+
+    expect(screen.getByRole('img', { name: 'Chalkline' }).className).toContain(
+      'bg-logo',
+    )
+  })
+
+  it('keeps sizing classes from the caller', () => {
+    render(<Logo className="w-28" />)
+
+    expect(screen.getByRole('img', { name: 'Chalkline' }).className).toContain(
+      'w-28',
+    )
   })
 
   it('can be marked decorative', () => {
     render(<Logo decorative data-testid="logo" />)
 
-    expect(screen.getByTestId('logo').getAttribute('alt')).toBe('')
+    const logo = screen.getByTestId('logo')
+    expect(logo.getAttribute('aria-hidden')).toBe('true')
+    expect(logo.getAttribute('role')).toBeNull()
+    expect(screen.queryByRole('img')).toBeNull()
   })
 })

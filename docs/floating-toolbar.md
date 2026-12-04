@@ -8,6 +8,11 @@ Excalidraw 0.18.1 has no toolbar-replacement API. Its version-specific selectors
 are isolated in `frontend/src/toolbar/excalidrawAdapter.css`; recheck them when
 upgrading Excalidraw.
 
+Other board controls can mark themselves with `data-toolbar-avoid`, as the zoom
+controls do. The toolbar then never rests on top of them: wherever it is
+dropped or nudged, it moves the shortest distance to clear them, sliding along
+the edge it is docked to rather than leaving it.
+
 ## Acceptance scenarios
 
 ```gherkin
@@ -105,15 +110,21 @@ Feature: Floating board toolbar
     When I press the down arrow
     Then the toolbar docks to the bottom edge as a horizontal bar
 
-  Scenario: Shape properties beside a toolbar on the left edge
-    Given the toolbar is attached to the left edge
-    When I select a shape
-    Then the properties panel opens just right of the toolbar
+  Scenario: Dropping the toolbar on the zoom controls
+    When I drag the toolbar to the bottom edge over the zoom controls
+    Then it docks along the bottom edge beside the zoom controls
+    And it keeps an 8px gap from them
 
-  Scenario: Shape properties when the toolbar is elsewhere
-    Given the toolbar is attached to the right, top, or bottom edge
-    When I select a shape
-    Then the properties panel hugs the left edge of the canvas
+  Scenario: A toolbar near the zoom controls by keyboard
+    Given the toolbar is docked on the bottom edge
+    When I press the right arrow until it reaches the zoom controls
+    Then it stops beside them instead of covering them
+
+  Scenario: Drawing tools while the board catches up
+    Given I have just joined or reconnected to a board
+    While the board is catching up
+    Then Rectangle, Arrow and Text are disabled
+    And Select, Pan and Components still work
 
   Scenario: Cancelling a move
     Given I am moving the toolbar

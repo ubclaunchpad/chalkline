@@ -72,17 +72,21 @@ import { ChalklineIcon } from '../design/Icon'
 
 `Logo` uses the outlined SVG exported from Figma, keeps its 619:109 aspect
 ratio, and defaults to the accessible name “Chalkline”. Use `decorative` only
-when nearby text already supplies the name.
+when nearby text already supplies the name. Set its width; the height follows.
 
 ```tsx
 import { Logo } from '../design/Logo'
 
-<Logo className="h-auto w-36" />
+<Logo className="w-36" />
 ```
 
 Figma currently defines one approved asset: the Gaegu Bold wordmark in
-`blue-light`. A separate compact mark and a dark-on-light wordmark have not been
-specified; add those only after design provides approved variants.
+`blue-light`. `Logo` draws the SVG as a mask over the `logo` colour token, so
+the same shape follows the theme. In dark it is the approved `blue-light`. In
+light it uses `ink` (`#1a2233`), because `blue-light` is invisible on white
+surfaces; that dark-on-light version is a stopgap that design has not yet
+approved. A compact mark has not been specified; add one only after design
+provides it.
 
 ## Designer follow-ups
 
@@ -94,4 +98,5 @@ specified; add those only after design provides approved variants.
 - Status hues are defined once in the Visual Direction frame. They remain the
   same in both themes and must be paired with a dot, icon, or text. Design should
   confirm whether light mode needs darker status variants for text-only uses.
-- Figma has no compact logo mark or dark-on-light wordmark yet.
+- Figma has no compact logo mark or dark-on-light wordmark yet. Light theme
+  draws the wordmark in `ink` until design approves a light-theme colour.

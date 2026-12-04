@@ -41,6 +41,7 @@
   --chalkline-blue-darker: #2d3a53;
 
   --chalkline-color-canvas: #121826;
+  --chalkline-color-grid-dot: #2a3348;
   --chalkline-color-bg: #171e2c;
   --chalkline-color-surface: #1f2839;
   --chalkline-color-surface-raised: #283349;
@@ -49,6 +50,8 @@
   --chalkline-color-border: #2b3650;
   --chalkline-color-border-strong: #64779c;
   --chalkline-color-ink: #f2f6fd;
+  /* The approved Figma wordmark colour. */
+  --chalkline-color-logo: var(--chalkline-blue-light);
   --chalkline-color-ink-muted: #a9b6cf;
   --chalkline-color-accent: #81a6ee;
   --chalkline-color-accent-hover: #7495d6;
@@ -67,6 +70,7 @@
   color-scheme: light;
 
   --chalkline-color-canvas: #f2f6fd;
+  --chalkline-color-grid-dot: #c9d2e4;
   --chalkline-color-bg: #ffffff;
   --chalkline-color-surface: #ffffff;
   --chalkline-color-surface-raised: #ecf2fc;
@@ -75,6 +79,8 @@
   --chalkline-color-border: #d8e3fa;
   --chalkline-color-border-strong: #617db3;
   --chalkline-color-ink: #1a2233;
+  /* Not yet approved by design: the wordmark in ink so it reads on white. */
+  --chalkline-color-logo: var(--chalkline-color-ink);
   --chalkline-color-ink-muted: #4d5b75;
   --chalkline-color-accent: #4d648f;
   --chalkline-color-accent-hover: #3a4b6b;
@@ -129,6 +135,7 @@
   --color-border: var(--chalkline-color-border);
   --color-border-strong: var(--chalkline-color-border-strong);
   --color-ink: var(--chalkline-color-ink);
+  --color-logo: var(--chalkline-color-logo);
   --color-ink-muted: var(--chalkline-color-ink-muted);
   --color-accent: var(--chalkline-color-accent);
   --color-accent-hover: var(--chalkline-color-accent-hover);
