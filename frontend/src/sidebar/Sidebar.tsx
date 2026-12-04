@@ -8,7 +8,6 @@ import {
   COMPONENT_SIDEBAR_ID,
   type CatalogEntry,
 } from './catalog'
-import { COMPONENT_ICONS } from './componentIcons'
 import { groupEntries } from './groups'
 
 interface SidebarProps {
@@ -128,11 +127,11 @@ function NoMatches({ query }: { query: string }) {
   )
 }
 
-function ComponentIcon({ src }: { src: string }) {
-  // The Figma icons draw in currentColor, which an <img> cannot recolour.
-  // Masking an accent-coloured box with the SVG gives the same result. Kind
-  // colours belong to the icon chip on board cards (#79), not the panel.
-  const mask = `url("${src}") center / contain no-repeat`
+function ComponentIcon({ svg }: { svg: string }) {
+  // The catalog's Figma icons draw in currentColor, which an image cannot
+  // recolour. Masking an accent-coloured box with the SVG gives the same
+  // result. Kind colours belong to the icon chip on board cards, not the panel.
+  const mask = `url("data:image/svg+xml,${encodeURIComponent(svg)}") center / contain no-repeat`
   return (
     <span
       aria-hidden="true"
@@ -170,7 +169,7 @@ function ComponentTile({
       title={entry.description}
       className="flex min-h-14 w-full flex-col items-center justify-center gap-1 rounded-md border border-border bg-surface px-1 py-2 text-center transition-colors hover:border-border-strong hover:bg-surface-overlay focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring active:bg-surface-selected disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-border disabled:hover:bg-surface disabled:active:bg-surface"
     >
-      <ComponentIcon src={COMPONENT_ICONS[entry.kind]} />
+      <ComponentIcon svg={entry.icon} />
       <span className="line-clamp-2 text-xs leading-[0.875rem] text-ink-muted">
         {entry.label}
       </span>

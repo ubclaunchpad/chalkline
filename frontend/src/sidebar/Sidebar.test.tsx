@@ -59,6 +59,11 @@ describe('Sidebar', () => {
     // Accent for every kind; kind colours are for cards on the board.
     expect(icon?.className).toContain('bg-accent')
     expect(icon?.style.backgroundColor).toBe('')
+    // The same Figma icon the catalog gives the database card.
+    const database = catalog.find((entry) => entry.kind === 'database')
+    expect(icon?.style.mask).toContain(
+      encodeURIComponent(database?.icon ?? '?'),
+    )
   })
 
   it('filters tiles and hides empty groups as you search', () => {

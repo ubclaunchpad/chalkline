@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { catalog, type CatalogEntry } from './catalog'
-import { COMPONENT_ICONS } from './componentIcons'
 import { COMPONENT_GROUPS, groupEntries, matchesQuery } from './groups'
 
 const entry = (kind: string): CatalogEntry => {
@@ -25,12 +24,6 @@ describe('COMPONENT_GROUPS', () => {
     for (const group of COMPONENT_GROUPS) {
       expect(group.label.trim()).not.toBe('')
       expect(group.kinds.length).toBeGreaterThan(0)
-    }
-  })
-
-  it('has an icon for every kind', () => {
-    for (const { kind } of catalog) {
-      expect(COMPONENT_ICONS[kind]).toBeTruthy()
     }
   })
 })

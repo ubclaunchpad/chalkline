@@ -551,3 +551,56 @@ describe('useComponentPanel save', () => {
     expect(fake.savedScene()[0]).toMatchObject({ id: 'db', x: 500 })
   })
 })
+
+describe('useComponentPanel with component cards', () => {
+  // A card: the component's box plus its locked name and detail lines, all
+  // in the card's own group (see cards/cardParts.ts).
+  const cardPart = (
+    id: string,
+    part: 'name' | 'detail',
+    text: string,
+  ): TextElement => ({
+    ...label({ id, containerId: '', text }),
+    containerId: null,
+    groupIds: ['card-1'],
+    locked: true,
+    customData: { v: 1, annotation: 'card', part },
+  })
+  const cardBox: RectangleElement = {
+    ...box({ id: 'card', customData: database }),
+    groupIds: ['card-1'],
+  }
+  const cardName = cardPart('card-name', 'name', 'Users DB')
+  const cardDetail = cardPart('card-detail', 'detail', 'PostgreSQL')
+  const cardBoard = [cardBox, cardName, cardDetail, plainBox]
+
+  it('selects a card clicked as a whole group', () => {
+    const fake = fakeApi(cardBoard)
+    const { result } = renderPanel(
+      fake,
+      ['card', 'card-name', 'card-detail'],
+      cardBoard,
+    )
+
+    expect(result.current.selection?.element.id).toBe('card')
+  })
+
+  it('updates the card text in the same update as the component', () => {
+    const fake = fakeApi(cardBoard)
+    const { result } = renderPanel(fake, ['card'], cardBoard)
+
+    act(() => {
+      result.current.save({ name: 'Orders DB' })
+    })
+
+    expect(fake.updateScene).toHaveBeenCalledTimes(1)
+    const saved = fake.savedScene()
+    expect(changedElements(cardBoard, saved).map((el) => el.id)).toEqual([
+      'card',
+      'card-name',
+    ])
+    expect(saved[1]).toMatchObject({ id: 'card-name', text: 'Orders DB' })
+    // A card has no Excalidraw label, so nothing is measured or resized.
+    expect(convertToExcalidrawElements).not.toHaveBeenCalled()
+  })
+})

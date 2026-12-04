@@ -1,7 +1,8 @@
 # Property panel
 
 The property panel edits one component's name and catalog settings. It opens
-in the board layout's right panel when exactly one valid component is selected.
+in the board layout's right panel when exactly one valid component is selected
+(a component card counts as one when its whole group is selected).
 Inputs are built from `CATALOG`, so a new kind or setting needs no panel code.
 
 Changes are validated with `updateComponent` before they reach the scene, and

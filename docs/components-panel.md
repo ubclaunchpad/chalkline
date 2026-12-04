@@ -18,8 +18,10 @@ replaces the white starter sidebar (#69). Tracking issue: #87.
   kind's 20px Figma icon (#76) in `accent` and its name. Kind colours tint
   only the icon chip on board cards (#79), so they are not used here. The
   description is the tile's tooltip and part of its accessible name.
-- The icons draw strokes in `currentColor`, which an `<img>` cannot recolour,
-  so `Sidebar.tsx` uses each SVG as a CSS mask over a coloured box.
+- The icons come from the catalog (`entry.icon` in `sidebar/catalog.ts`), the
+  same SVGs the board cards draw, so the panel and cards never disagree. They
+  draw strokes in `currentColor`, which an image cannot recolour, so
+  `Sidebar.tsx` uses each SVG as a CSS mask over a coloured box.
 
 ## Groups
 
