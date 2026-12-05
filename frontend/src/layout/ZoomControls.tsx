@@ -13,6 +13,7 @@ import { useId, type ReactNode } from 'react'
 import { ChalklineIcon } from '../design/Icon'
 import { focusExcalidraw } from '../toolbar/excalidrawAdapter'
 import {
+  DEFAULT_ZOOM,
   MAX_ZOOM,
   MIN_ZOOM,
   formatZoom,
@@ -47,7 +48,6 @@ const mod = (key: string, ariaKey: string): Shortcut => ({
 })
 const SHORTCUTS = {
   zoomOut: mod('−', '-'),
-  reset: mod('0', '0'),
   zoomIn: mod('+', '='),
   fit: { label: 'Shift 1', keys: 'Shift+1' },
 } satisfies Record<string, Shortcut>
@@ -67,7 +67,7 @@ function ZoomButton({
   label: string
   /** Defaults to the label. */
   tooltip?: string
-  shortcut: Shortcut
+  shortcut?: Shortcut
   onClick: () => void
   disabled?: boolean
   icon?: Icon
@@ -78,7 +78,7 @@ function ZoomButton({
     <button
       type="button"
       aria-label={label}
-      aria-keyshortcuts={shortcut.keys}
+      aria-keyshortcuts={shortcut?.keys}
       aria-describedby={tooltipId}
       disabled={disabled}
       onClick={(event) => {
@@ -97,7 +97,8 @@ function ZoomButton({
         role="tooltip"
         className="pointer-events-none absolute right-0 bottom-full z-20 mb-2 hidden rounded-sm border border-border bg-surface-overlay px-2 py-1 text-label whitespace-nowrap text-ink shadow group-hover:block group-focus-visible:block"
       >
-        {tooltip ?? label} ({shortcut.label})
+        {tooltip ?? label}
+        {shortcut && ` (${shortcut.label})`}
       </span>
     </button>
   )
@@ -135,7 +136,7 @@ export function ZoomControls({ api, zoom }: ZoomControlsProps) {
 
   const resetZoom = () => {
     if (!api) return
-    apply(zoomAroundCenter(api.getAppState(), 1))
+    apply(zoomAroundCenter(api.getAppState(), DEFAULT_ZOOM))
   }
 
   const fitToScreen = () => {
@@ -147,7 +148,7 @@ export function ZoomControls({ api, zoom }: ZoomControlsProps) {
       // Same as Excalidraw's Shift+1, which never zooms in past 100%.
       api.scrollToContent(undefined, { fitToContent: true, animate: true })
     } else {
-      apply({ scrollX: 0, scrollY: 0, zoom: { value: 1 } })
+      apply({ scrollX: 0, scrollY: 0, zoom: { value: DEFAULT_ZOOM } })
     }
   }
 
@@ -171,9 +172,9 @@ export function ZoomControls({ api, zoom }: ZoomControlsProps) {
         }}
       />
       <ZoomButton
-        label={`Zoom ${level}, reset to 100%`}
-        tooltip="Reset to 100%"
-        shortcut={SHORTCUTS.reset}
+        // No shortcut: Excalidraw's own reset (Ctrl/Cmd 0) goes to 100%.
+        label={`Zoom ${level}, reset to ${formatZoom(DEFAULT_ZOOM)}`}
+        tooltip={`Reset to ${formatZoom(DEFAULT_ZOOM)}`}
         onClick={resetZoom}
       >
         <span aria-hidden="true" className="w-9 text-center tabular-nums">

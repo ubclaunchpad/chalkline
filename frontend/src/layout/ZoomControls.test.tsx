@@ -3,7 +3,7 @@ import type { OrderedExcalidrawElement } from '@excalidraw/excalidraw/element/ty
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ZoomControls, type ZoomApi } from './ZoomControls'
-import { MAX_ZOOM, MIN_ZOOM } from './zoom'
+import { DEFAULT_ZOOM, MAX_ZOOM, MIN_ZOOM } from './zoom'
 
 vi.mock('@excalidraw/excalidraw', () => ({
   CaptureUpdateAction: { NEVER: 'NEVER' },
@@ -45,16 +45,22 @@ describe('ZoomControls', () => {
 
     expect(screen.getByRole('toolbar', { name: 'Zoom' })).toBeDefined()
     expect(screen.getByText('130%')).toBeDefined()
-    for (const name of [
-      'Zoom out',
-      'Zoom 130%, reset to 100%',
-      'Zoom in',
-      'Fit to screen',
-    ]) {
+    for (const name of ['Zoom out', 'Zoom in', 'Fit to screen']) {
       const button = screen.getByRole('button', { name })
       expect(button.getAttribute('aria-keyshortcuts')).toBeTruthy()
       expect(button.getAttribute('aria-describedby')).toBeTruthy()
     }
+  })
+
+  it('does not advertise a shortcut on the reset button', () => {
+    // Excalidraw's Ctrl/Cmd 0 resets to 100%, not to the board's default.
+    renderControls(fakeApi(), 1.3)
+    const reset = screen.getByRole('button', {
+      name: 'Zoom 130%, reset to 80%',
+    })
+
+    expect(reset.getAttribute('aria-keyshortcuts')).toBeNull()
+    expect(reset.textContent).not.toContain('0)')
   })
 
   it('zooms in one step around the centre without an undo entry', () => {
@@ -85,15 +91,15 @@ describe('ZoomControls', () => {
     expect(appStateSent(api)).toMatchObject({ zoom: { value: 0.9 } })
   })
 
-  it('resets to 100% from the zoom level', () => {
+  it('resets to the default zoom from the zoom level', () => {
     const api = fakeApi({ zoom: 2.5 })
     renderControls(api, 2.5)
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'Zoom 250%, reset to 100%' }),
+      screen.getByRole('button', { name: 'Zoom 250%, reset to 80%' }),
     )
 
-    expect(appStateSent(api)).toMatchObject({ zoom: { value: 1 } })
+    expect(appStateSent(api)).toMatchObject({ zoom: { value: DEFAULT_ZOOM } })
   })
 
   it('disables zoom out at the minimum and zoom in at the maximum', () => {
@@ -137,7 +143,7 @@ describe('ZoomControls', () => {
     expect(appStateSent(api)).toEqual({
       scrollX: 0,
       scrollY: 0,
-      zoom: { value: 1 },
+      zoom: { value: DEFAULT_ZOOM },
     })
   })
 

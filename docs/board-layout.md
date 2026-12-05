@@ -52,15 +52,20 @@ works.
 
 `ZoomControls` sits in the bottom-right corner of the canvas, matching Figma
 "11 · Layout" item 5: a compact bar of 28px buttons for zoom out, the zoom
-level (click to reset to 100%), zoom in, and recenter to fit (Tabler
-`focus-centered`). Excalidraw still owns the view:
+level (click to reset to the default zoom), zoom in, and recenter to fit
+(Tabler `focus-centered`). Excalidraw still owns the view:
+
+- Boards open at 80% (`DEFAULT_ZOOM` in `frontend/src/layout/zoom.ts`), because
+  Excalidraw's 100% shows only a few component cards on a laptop screen.
+  Clicking the zoom level returns to it. Excalidraw's own reset shortcut
+  (Ctrl/Cmd 0) still goes to 100%, so the button doesn't advertise it.
 
 - Zoom in and out step by 10% and keep the centre of the canvas still, like
   Excalidraw's own buttons. Limits are 10% and 3000%, copied from Excalidraw
   0.18.1 in `frontend/src/layout/zoom.ts`.
 - Fit to screen calls Excalidraw's `scrollToContent` with `fitToContent`, the
   same as Shift+1, which never zooms past 100%. On an empty board it returns
-  to 100% at the origin.
+  to the default zoom at the origin.
 - The zoom level comes from Excalidraw's `onScrollChange`, so wheel and
   keyboard zooming update it too. View changes never enter undo history or the
   shared board.
@@ -85,6 +90,9 @@ disappears as soon as anyone adds a shape, including a collaborator, and comes
 back if every shape is deleted.
 
 ## Open question
+
+- **Default zoom:** 80% is a placeholder. Design should pick the level boards
+  open at; changing `DEFAULT_ZOOM` updates the reset and empty-board fit too.
 
 - **Dot style:** 2.5px round dots in `--chalkline-color-grid-dot` (`#2a3348`
   dark, `#c9d2e4` light). Both sit at about 1.4:1 contrast against the canvas,
@@ -138,6 +146,11 @@ Feature: Board canvas
 
 Feature: Zoom controls
 
+  Scenario: Opening a board
+    When I open a board
+    Then the board is at 80%
+    And the dots line up with the snapping grid at that zoom
+
   Scenario: Zooming with the buttons
     Given the board is at 100%
     When I click Zoom in
@@ -149,7 +162,7 @@ Feature: Zoom controls
   Scenario: Resetting the zoom
     Given the board is at 250%
     When I click the zoom level
-    Then the board is at 100%
+    Then the board is at 80%
 
   Scenario: The zoom level follows other ways of zooming
     When I zoom with the mouse wheel or a keyboard shortcut
@@ -164,7 +177,7 @@ Feature: Zoom controls
   Scenario: Fitting an empty board
     Given the board is empty and zoomed to 300%
     When I click Fit to screen
-    Then the board is at 100%
+    Then the board is at 80%
 
   Scenario: Zoom limits
     When the board is at 10%

@@ -5,6 +5,7 @@ import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { ComponentCards } from './cards/ComponentCards'
 import { DEFAULT_THEME } from './design/theme'
 import { BOARD_CANVAS_PROPS, useDotGrid } from './layout/boardCanvas'
+import { DEFAULT_ZOOM } from './layout/zoom'
 import { BoardLayout } from './layout/BoardLayout'
 import { EmptyBoardHint } from './layout/EmptyBoardHint'
 import { focusFirstComponent } from './layout/focusComponents'
@@ -78,7 +79,7 @@ function BoardCanvas() {
   )
   const panel = useComponentPanel(excalidrawApi, canEdit)
   const syncDotGrid = useDotGrid(canvasRef)
-  const [zoom, setZoom] = useState(1)
+  const [zoom, setZoom] = useState(DEFAULT_ZOOM)
   const onScrollChange = useCallback(
     (scrollX: number, scrollY: number, nextZoom: { value: number }) => {
       syncDotGrid(scrollX, scrollY, nextZoom)

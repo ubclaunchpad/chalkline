@@ -1,6 +1,8 @@
 import type { ExcalidrawProps } from '@excalidraw/excalidraw/types'
-import { useCallback, type RefObject } from 'react'
+import type { NormalizedZoomValue } from '@excalidraw/excalidraw/types'
+import { useCallback, useLayoutEffect, type RefObject } from 'react'
 import './boardCanvas.css'
+import { DEFAULT_ZOOM } from './zoom'
 
 /** Matches `--spacing-grid` (1.25rem) in index.css. */
 export const BOARD_GRID_SIZE = 20
@@ -19,6 +21,7 @@ export const MIN_DOT_SPACING = 10
 export const BOARD_INITIAL_DATA = {
   appState: {
     viewBackgroundColor: 'transparent',
+    zoom: { value: DEFAULT_ZOOM as NormalizedZoomValue },
     // Image exports start with Background unchecked, so they stay transparent.
     exportBackground: false,
     gridSize: BOARD_GRID_SIZE,
@@ -83,12 +86,14 @@ export const applyDotGrid = (
 /**
  * Keeps the dot grid under the canvas in step with pan and zoom. Returns the
  * handler for Excalidraw's `onScrollChange`, which fires on every change after
- * mount. The board starts at scroll 0 and 100% zoom, which the CSS defaults in
- * boardCanvas.css already match. Styles are set directly so panning never
- * re-renders React.
+ * mount, so the grid starts where the board opens: scroll 0 at DEFAULT_ZOOM.
+ * Styles are set directly so panning never re-renders React.
  */
-export const useDotGrid = (canvasRef: RefObject<HTMLElement | null>) =>
-  useCallback(
+export const useDotGrid = (canvasRef: RefObject<HTMLElement | null>) => {
+  useLayoutEffect(() => {
+    applyDotGrid(canvasRef.current, dotGridPosition(0, 0, DEFAULT_ZOOM))
+  }, [canvasRef])
+  return useCallback(
     (scrollX: number, scrollY: number, zoom: { value: number }) => {
       applyDotGrid(
         canvasRef.current,
@@ -97,3 +102,4 @@ export const useDotGrid = (canvasRef: RefObject<HTMLElement | null>) =>
     },
     [canvasRef],
   )
+}

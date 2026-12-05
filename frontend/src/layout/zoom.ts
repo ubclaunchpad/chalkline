@@ -1,8 +1,14 @@
-// Excalidraw 0.18.1's zoom limits and step (constants.ts). They are not part of
-// its public exports, so keep them in step when upgrading.
+// Excalidraw 0.18.1's zoom limits and step (constants.ts).
 export const ZOOM_STEP = 0.1
 export const MIN_ZOOM = 0.1
 export const MAX_ZOOM = 30
+
+/**
+ * Where boards open, and what resetting the zoom returns to. Excalidraw's own
+ * default of 100% shows only a few component cards on a laptop screen. 80% is
+ * a placeholder that felt good.
+ */
+export const DEFAULT_ZOOM = 0.8
 
 export interface ViewState {
   scrollX: number

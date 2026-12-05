@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DEFAULT_ZOOM,
   MAX_ZOOM,
   MIN_ZOOM,
   formatZoom,
@@ -80,5 +81,13 @@ describe('formatZoom', () => {
     [30, '3000%'],
   ])('shows %d as %s', (zoom, expected) => {
     expect(formatZoom(zoom)).toBe(expected)
+  })
+})
+
+describe('DEFAULT_ZOOM', () => {
+  it('sits on the zoom steps, so stepping from it reaches 100% exactly', () => {
+    expect(stepZoom(stepZoom(DEFAULT_ZOOM, 1), 1)).toBe(1)
+    expect(DEFAULT_ZOOM).toBeGreaterThanOrEqual(MIN_ZOOM)
+    expect(DEFAULT_ZOOM).toBeLessThanOrEqual(MAX_ZOOM)
   })
 })

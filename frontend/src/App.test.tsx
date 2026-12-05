@@ -23,6 +23,7 @@ interface MockExcalidrawProps {
   initialData?: {
     appState?: {
       viewBackgroundColor?: string
+      zoom?: { value: number }
       exportBackground?: boolean
       gridSize?: number
       gridStep?: number
@@ -207,10 +208,18 @@ describe('App scene synchronization', () => {
       // Transparent, so the bg-canvas token shows instead of Excalidraw's
       // dark-mode inversion of a painted background.
       viewBackgroundColor: 'transparent',
+      zoom: { value: 0.8 },
       exportBackground: false,
       gridSize: 20,
       gridStep: 1,
     })
+  })
+
+  it('starts the dot grid at the default zoom', () => {
+    const { container } = render(<App />)
+    const canvas = container.querySelector<HTMLElement>('.board-canvas')
+
+    expect(canvas?.style.getPropertyValue('--board-grid-size')).toBe('16px')
   })
 
   it('moves the dot grid with the canvas when it pans and zooms', () => {
@@ -229,7 +238,7 @@ describe('App scene synchronization', () => {
 
   it('shows the zoom level Excalidraw reports', () => {
     render(<App />)
-    expect(screen.getByText('100%')).toBeDefined()
+    expect(screen.getByText('80%')).toBeDefined()
 
     act(() => {
       mockExcalidraw.props?.onScrollChange?.(0, 0, { value: 1.5 })
