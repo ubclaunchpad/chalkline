@@ -16,7 +16,10 @@
 +  collaborator?.color?.background ?? chalklineOriginalClientColor(socketId, collaborator);
 --- a/dist/dev/chunk-4FTI6OG3.js
 +++ b/dist/dev/chunk-4FTI6OG3.js
-@@ -25695,0 +25696,22 @@
+@@ -18312,0 +18313,2 @@
++// Chalkline: draw no grid lines; the board draws its own dot grid (Excalidraw 0.18.1).
++strokeGrid = () => {};
+@@ -25695,0 +25698,22 @@
 +
 +// Chalkline: the board uses a transparent canvas over its CSS dot grid.
 +// When Background is checked, use Excalidraw's default white for the export.
@@ -41,7 +44,10 @@
 +  }, ...args);
 --- a/dist/prod/chunk-K2UTITRG.js
 +++ b/dist/prod/chunk-K2UTITRG.js
-@@ -34,0 +35,22 @@
+@@ -34,0 +35,25 @@
++
++// Chalkline: draw no grid lines; the board draws its own dot grid (Excalidraw 0.18.1).
++g7 = () => {};
 +
 +// Chalkline: the board uses a transparent canvas over its CSS dot grid.
 +// When Background is checked, use Excalidraw's default white for the export.

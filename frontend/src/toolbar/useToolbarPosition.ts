@@ -44,14 +44,32 @@ const savePlacement = (placement: Placement | null): void => {
   }
 }
 
+/** Sibling controls that ask the toolbar to stay off them, such as zoom. */
+export const TOOLBAR_AVOID_ATTRIBUTE = 'data-toolbar-avoid'
+
 const measureLayout = (element: HTMLElement): ToolbarLayout | null => {
   const parent = element.parentElement
-  return (
-    parent && {
-      bounds: { width: parent.clientWidth, height: parent.clientHeight },
-      toolbar: { width: element.offsetWidth, height: element.offsetHeight },
-    }
-  )
+  if (!parent) return null
+  const origin = parent.getBoundingClientRect()
+  const avoid = Array.from(
+    parent.querySelectorAll<HTMLElement>(
+      `:scope > [${TOOLBAR_AVOID_ATTRIBUTE}]`,
+    ),
+    (control) => {
+      const rect = control.getBoundingClientRect()
+      return {
+        x: rect.left - origin.left,
+        y: rect.top - origin.top,
+        width: rect.width,
+        height: rect.height,
+      }
+    },
+  ).filter((rect) => rect.width > 0 && rect.height > 0)
+  return {
+    bounds: { width: parent.clientWidth, height: parent.clientHeight },
+    toolbar: { width: element.offsetWidth, height: element.offsetHeight },
+    avoid,
+  }
 }
 
 interface MeasuredLayout {
@@ -126,6 +144,7 @@ export const useToolbarPosition = (onPointerMoved: () => void) => {
       ? measured.layout
       : {
           bounds: measured.layout.bounds,
+          avoid: measured.layout.avoid,
           toolbar: {
             width: measured.layout.toolbar.height,
             height: measured.layout.toolbar.width,

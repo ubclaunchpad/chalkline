@@ -4,8 +4,13 @@ import '@excalidraw/excalidraw/index.css'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { ComponentCards } from './cards/ComponentCards'
 import { DEFAULT_THEME } from './design/theme'
+import { BOARD_CANVAS_PROPS, useDotGrid } from './layout/boardCanvas'
+import { DEFAULT_ZOOM } from './layout/zoom'
 import { BoardLayout } from './layout/BoardLayout'
+import { EmptyBoardHint } from './layout/EmptyBoardHint'
+import { focusFirstComponent } from './layout/focusComponents'
 import { TopBar } from './layout/TopBar'
+import { ZoomControls } from './layout/ZoomControls'
 import { loadIdentity, saveIdentity } from './presence/identity'
 import { NameDialog } from './presence/NameDialog'
 import { ParticipantAvatars } from './presence/ParticipantAvatars'
@@ -73,6 +78,31 @@ function BoardCanvas() {
     canEdit,
   )
   const panel = useComponentPanel(excalidrawApi, canEdit)
+  const syncDotGrid = useDotGrid(canvasRef)
+  const [zoom, setZoom] = useState(DEFAULT_ZOOM)
+  const onScrollChange = useCallback(
+    (scrollX: number, scrollY: number, nextZoom: { value: number }) => {
+      syncDotGrid(scrollX, scrollY, nextZoom)
+      // React skips the re-render when only the scroll changed.
+      setZoom(nextZoom.value)
+    },
+    [syncDotGrid],
+  )
+  const focusComponentsOnOpen = useRef(false)
+  useEffect(() => {
+    if (componentsOpen && focusComponentsOnOpen.current) {
+      focusComponentsOnOpen.current = false
+      focusFirstComponent()
+    }
+  }, [componentsOpen])
+  const addComponent = () => {
+    if (componentsOpen) {
+      focusFirstComponent()
+    } else {
+      focusComponentsOnOpen.current = true
+      setComponentsOpen(true)
+    }
+  }
   const { participants, onPointerUpdate } = usePresence(
     identity,
     connection ?? undefined,
@@ -140,14 +170,13 @@ function BoardCanvas() {
             handleSceneChange(elements)
             panel.onSceneChange(elements, appState)
           }}
-          initialData={{
-            appState: {
-              viewBackgroundColor: 'transparent',
-              exportBackground: false,
-            },
-          }}
-          UIOptions={{ canvasActions: { changeViewBackgroundColor: false } }}
+          onScrollChange={onScrollChange}
+          {...BOARD_CANVAS_PROPS}
         />
+        {/* Waits for the room's board, so it never flashes before the board arrives. */}
+        {canEdit && (
+          <EmptyBoardHint api={excalidrawApi} onAddComponent={addComponent} />
+        )}
         <FloatingToolbar
           api={excalidrawApi}
           componentsOpen={componentsOpen}
@@ -159,6 +188,7 @@ function BoardCanvas() {
           canvasRef={canvasRef}
           editable={canEdit}
         />
+        <ZoomControls api={excalidrawApi} zoom={zoom} />
       </div>
       {!identity && (
         <NameDialog

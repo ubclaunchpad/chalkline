@@ -12,8 +12,9 @@ interface BoardLayoutProps {
 /**
  * Keeps the editor mounted while product panels open around it.
  *
- * On narrow screens panels float between Excalidraw's top toolbar and bottom
- * zoom controls. The caller owns which panel is open so it can enforce the
+ * On narrow screens panels float between Excalidraw's top toolbar and the
+ * bottom controls. They stop 128px from the bottom, clear of ZoomControls
+ * stacked above Excalidraw's phone toolbar. The caller owns which panel is open so it can enforce the
  * one-panel-at-a-time rule as more panels are added.
  */
 export function BoardLayout({
@@ -31,7 +32,7 @@ export function BoardLayout({
         {leftPanel && (
           <div
             hidden={!leftPanelOpen}
-            className="z-20 h-full shrink-0 overflow-hidden max-md:absolute max-md:top-20 max-md:bottom-20 max-md:left-2 max-md:h-auto max-md:w-56 max-md:rounded-xl max-md:border max-md:border-border max-md:shadow-xl"
+            className="z-20 h-full shrink-0 overflow-hidden max-md:absolute max-md:top-20 max-md:bottom-32 max-md:left-2 max-md:h-auto max-md:w-56 max-md:rounded-xl max-md:border max-md:border-border max-md:shadow-xl"
           >
             {leftPanel}
           </div>
@@ -42,7 +43,7 @@ export function BoardLayout({
         {rightPanel && (
           <div
             hidden={!rightPanelOpen}
-            className="z-20 h-full shrink-0 overflow-hidden max-md:absolute max-md:top-20 max-md:right-2 max-md:bottom-20 max-md:h-auto max-md:w-56 max-md:rounded-xl max-md:border max-md:border-border max-md:shadow-xl"
+            className="z-20 h-full shrink-0 overflow-hidden max-md:absolute max-md:top-20 max-md:right-2 max-md:bottom-32 max-md:h-auto max-md:w-56 max-md:rounded-xl max-md:border max-md:border-border max-md:shadow-xl"
           >
             {rightPanel}
           </div>
