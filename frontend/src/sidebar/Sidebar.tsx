@@ -11,10 +11,16 @@ import {
 
 interface SidebarProps {
   excalidrawAPI: ExcalidrawImperativeAPI | null
+  // True while the board catches up; components can't be added then.
+  disabled?: boolean
   onClose: () => void
 }
 
-export function Sidebar({ excalidrawAPI, onClose }: SidebarProps) {
+export function Sidebar({
+  excalidrawAPI,
+  disabled = false,
+  onClose,
+}: SidebarProps) {
   return (
     <aside
       id={COMPONENT_SIDEBAR_ID}
@@ -42,7 +48,11 @@ export function Sidebar({ excalidrawAPI, onClose }: SidebarProps) {
         <ul className="flex flex-col gap-2 p-3">
           {catalog.map((entry) => (
             <li key={entry.kind}>
-              <ComponentCard entry={entry} excalidrawAPI={excalidrawAPI} />
+              <ComponentCard
+                entry={entry}
+                excalidrawAPI={excalidrawAPI}
+                disabled={disabled}
+              />
             </li>
           ))}
         </ul>
@@ -54,14 +64,17 @@ export function Sidebar({ excalidrawAPI, onClose }: SidebarProps) {
 function ComponentCard({
   entry,
   excalidrawAPI,
+  disabled,
 }: {
   entry: CatalogEntry
   excalidrawAPI: ExcalidrawImperativeAPI | null
+  disabled: boolean
 }) {
   return (
     <button
       type="button"
-      draggable
+      draggable={!disabled}
+      disabled={disabled}
       onDragStart={(event) => {
         event.dataTransfer.setData(COMPONENT_DRAG_MIME, entry.kind)
         event.dataTransfer.effectAllowed = 'copy'
@@ -72,7 +85,7 @@ function ComponentCard({
         }
       }}
       aria-label={`Add ${entry.label}: ${entry.description}`}
-      className="flex w-full items-start gap-2 rounded-md border border-gray-200 p-2 text-left hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
+      className="flex w-full items-start gap-2 rounded-md border border-gray-200 p-2 text-left hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
     >
       <span
         aria-hidden="true"

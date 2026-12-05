@@ -5,6 +5,7 @@ import type {
 } from '@excalidraw/excalidraw/types'
 import { useCallback, useMemo, useState } from 'react'
 import type { ComponentData } from '../catalog/catalog.ts'
+import { refreshCardText } from '../cards/applyComponentChange.ts'
 import { relabelComponent, type Relabelled } from './componentLabel.ts'
 import {
   errorsAfterSave,
@@ -29,8 +30,9 @@ export type PanelApi = Pick<
 >
 
 export interface PanelSelection extends SelectedComponent {
-  // id + version, captured as a string because Excalidraw mutates elements.
-  // Only for skipping re-renders; not a React key.
+  // id + version + versionNonce, captured as a string because Excalidraw
+  // mutates elements. The nonce catches a tied save that lost at the same
+  // version. Only for skipping re-renders; not a React key.
   elementKey: string
 }
 
@@ -45,7 +47,12 @@ export interface ComponentPanel {
 }
 
 // Tracks the selected component and saves panel changes to the scene.
-export function useComponentPanel(api: PanelApi | null): ComponentPanel {
+// Saves are ignored while `editable` is false (the board is catching up),
+// including a delayed name commit that fires after editing paused.
+export function useComponentPanel(
+  api: PanelApi | null,
+  editable = true,
+): ComponentPanel {
   const [selection, setSelection] = useState<PanelSelection | null>(null)
   const [panelErrors, setPanelErrors] = useState<PanelErrors | null>(null)
 
@@ -64,7 +71,8 @@ export function useComponentPanel(api: PanelApi | null): ComponentPanel {
         if (!next) {
           return null
         }
-        const elementKey = `${next.element.id}-${String(next.element.version)}`
+        const { id, version, versionNonce } = next.element
+        const elementKey = `${id}-${String(version)}-${String(versionNonce)}`
         return prev?.elementKey === elementKey ? prev : { ...next, elementKey }
       })
 
@@ -80,7 +88,7 @@ export function useComponentPanel(api: PanelApi | null): ComponentPanel {
 
   const save = useCallback(
     (change: ComponentChange) => {
-      if (!api || !selection) {
+      if (!api || !selection || !editable) {
         return
       }
 
@@ -118,6 +126,11 @@ export function useComponentPanel(api: PanelApi | null): ComponentPanel {
       if (relabelled) {
         replacements.set(relabelled.label.id, relabelled.label)
       }
+      // A component card's name and detail lines follow its data in the same
+      // update (none for the old boxes above).
+      for (const text of refreshCardText(elements, updated)) {
+        replacements.set(text.id, text)
+      }
 
       api.updateScene({
         elements: elements.map(
@@ -125,7 +138,7 @@ export function useComponentPanel(api: PanelApi | null): ComponentPanel {
         ),
       })
     },
-    [api, selection],
+    [api, editable, selection],
   )
 
   const selectedId: string | undefined = selection?.element.id

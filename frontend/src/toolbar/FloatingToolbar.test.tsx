@@ -65,7 +65,7 @@ const setBounds = (parent: HTMLElement, width: number, height: number) => {
   })
 }
 
-const setup = (api: ToolbarApi | null = fakeApi().api) => {
+const setup = (api: ToolbarApi | null = fakeApi().api, readOnly = false) => {
   const onToggleComponents = vi.fn()
   const { container } = render(
     <div data-testid="canvas">
@@ -74,6 +74,7 @@ const setup = (api: ToolbarApi | null = fakeApi().api) => {
         api={api}
         componentsOpen
         onToggleComponents={onToggleComponents}
+        readOnly={readOnly}
       />
     </div>,
   )
@@ -199,6 +200,26 @@ describe('FloatingToolbar tools', () => {
 
     fireEvent.click(rectangle, { detail: 1 })
     expect(document.activeElement).toBe(canvas)
+  })
+
+  it('disables only the drawing tools while the board is read-only', () => {
+    const { api, setActiveTool } = fakeApi()
+    const { onToggleComponents } = setup(api, true)
+    const button = (name: string) =>
+      screen.getByRole<HTMLButtonElement>('button', { name })
+
+    for (const name of ['Rectangle', 'Arrow', 'Text']) {
+      expect(button(name).disabled).toBe(true)
+    }
+    for (const name of ['Select', 'Pan', 'Components']) {
+      expect(button(name).disabled).toBe(false)
+    }
+
+    fireEvent.click(button('Rectangle'))
+    fireEvent.click(button('Pan'))
+    fireEvent.click(button('Components'))
+    expect(setActiveTool).toHaveBeenCalledExactlyOnceWith({ type: 'hand' })
+    expect(onToggleComponents).toHaveBeenCalledOnce()
   })
 
   it('toggles the components panel', () => {

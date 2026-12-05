@@ -64,12 +64,14 @@ const box = ({
   customData,
   x = 0,
   version = 1,
+  versionNonce = 1,
   labelId = null,
 }: {
   id: string
   customData?: Record<string, unknown>
   x?: number
   version?: number
+  versionNonce?: number
   labelId?: string | null
 }): RectangleElement => ({
   ...base,
@@ -77,6 +79,7 @@ const box = ({
   type: 'rectangle',
   x,
   version,
+  versionNonce,
   index: `a-${id}` as RectangleElement['index'],
   boundElements: labelId ? [{ id: labelId, type: 'text' }] : null,
   customData,
@@ -184,7 +187,7 @@ describe('useComponentPanel selection', () => {
     const { result } = renderPanel(fakeApi(board), ['db'])
 
     expect(result.current.selection).toMatchObject({
-      elementKey: 'db-1',
+      elementKey: 'db-1-1',
       data: database,
     })
   })
@@ -224,13 +227,46 @@ describe('useComponentPanel selection', () => {
 
     expect(hook.result.current.selection).not.toBe(first)
     expect(hook.result.current.selection).toMatchObject({
-      elementKey: 'db-2',
+      elementKey: 'db-2-1',
       data: { props: { engine: 'MySQL' } },
+    })
+  })
+
+  it('refreshes when a tied save loses to the same version', () => {
+    // Both users saved version 1 → 2; the lower versionNonce wins.
+    const withReplicas = (replicas: number, versionNonce: number) =>
+      box({
+        id: 'db',
+        customData: { ...database, props: { ...database.props, replicas } },
+        labelId: 'db-label',
+        version: 2,
+        versionNonce,
+      })
+    const hook = renderPanel(fakeApi(board), ['db'])
+
+    select(hook, ['db'], [withReplicas(3, 50), dbLabel, cacheBox, plainBox])
+    select(hook, ['db'], [withReplicas(4, 20), dbLabel, cacheBox, plainBox])
+
+    expect(hook.result.current.selection?.data.props).toMatchObject({
+      replicas: 4,
     })
   })
 })
 
 describe('useComponentPanel save', () => {
+  it('saves nothing while the board is catching up', () => {
+    const fake = fakeApi(board)
+    const hook = renderHook(() => useComponentPanel(fake.api, false))
+    select(hook, ['db'])
+
+    act(() => {
+      hook.result.current.save({ props: { engine: 'MySQL' } })
+    })
+
+    expect(fake.updateScene).not.toHaveBeenCalled()
+    expect(hook.result.current.errors).toEqual({})
+  })
+
   it('saves a valid change so scene sync sends only that box', () => {
     const fake = fakeApi(board)
     const { result } = renderPanel(fake, ['db'])
@@ -513,5 +549,58 @@ describe('useComponentPanel save', () => {
     })
 
     expect(fake.savedScene()[0]).toMatchObject({ id: 'db', x: 500 })
+  })
+})
+
+describe('useComponentPanel with component cards', () => {
+  // A card: the component's box plus its locked name and detail lines, all
+  // in the card's own group (see cards/cardParts.ts).
+  const cardPart = (
+    id: string,
+    part: 'name' | 'detail',
+    text: string,
+  ): TextElement => ({
+    ...label({ id, containerId: '', text }),
+    containerId: null,
+    groupIds: ['card-1'],
+    locked: true,
+    customData: { v: 1, annotation: 'card', part },
+  })
+  const cardBox: RectangleElement = {
+    ...box({ id: 'card', customData: database }),
+    groupIds: ['card-1'],
+  }
+  const cardName = cardPart('card-name', 'name', 'Users DB')
+  const cardDetail = cardPart('card-detail', 'detail', 'PostgreSQL')
+  const cardBoard = [cardBox, cardName, cardDetail, plainBox]
+
+  it('selects a card clicked as a whole group', () => {
+    const fake = fakeApi(cardBoard)
+    const { result } = renderPanel(
+      fake,
+      ['card', 'card-name', 'card-detail'],
+      cardBoard,
+    )
+
+    expect(result.current.selection?.element.id).toBe('card')
+  })
+
+  it('updates the card text in the same update as the component', () => {
+    const fake = fakeApi(cardBoard)
+    const { result } = renderPanel(fake, ['card'], cardBoard)
+
+    act(() => {
+      result.current.save({ name: 'Orders DB' })
+    })
+
+    expect(fake.updateScene).toHaveBeenCalledTimes(1)
+    const saved = fake.savedScene()
+    expect(changedElements(cardBoard, saved).map((el) => el.id)).toEqual([
+      'card',
+      'card-name',
+    ])
+    expect(saved[1]).toMatchObject({ id: 'card-name', text: 'Orders DB' })
+    // A card has no Excalidraw label, so nothing is measured or resized.
+    expect(convertToExcalidrawElements).not.toHaveBeenCalled()
   })
 })
