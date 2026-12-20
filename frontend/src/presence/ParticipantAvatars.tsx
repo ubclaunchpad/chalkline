@@ -1,17 +1,41 @@
+import { Avatar, Style } from '@dicebear/core/lite'
+import lineFace from '@dicebear/styles/line-face.json'
+import { IconUser } from '@tabler/icons-react'
+import { useState } from 'react'
+import { ChalklineIcon } from '../design/Icon'
 import type { Identity } from './identity'
 import type { Participant } from './presence'
 
 // Match the product mock: show two people, then summarize everyone else.
 const MAX_VISIBLE_PARTICIPANTS = 2
 
-function initialsFor(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0].toLocaleUpperCase())
-    .join('')
+const faceStyle = new Style(lineFace)
+
+function ParticipantFace({ name }: { name: string }) {
+  const [src, setSrc] = useState(() => {
+    try {
+      // Leave the participant's cursor colour visible behind the face.
+      return new Avatar(faceStyle, {
+        seed: name,
+        backgroundColor: [],
+      }).toDataUri()
+    } catch {
+      return null
+    }
+  })
+
+  return src ? (
+    <img
+      alt=""
+      src={src}
+      className="size-full"
+      onError={() => {
+        setSrc(null)
+      }}
+    />
+  ) : (
+    <ChalklineIcon icon={IconUser} size={20} className="text-blue-darker" />
+  )
 }
 
 export function ParticipantAvatars({
@@ -50,14 +74,14 @@ export function ParticipantAvatars({
           key={person.id}
           aria-label={person.accessibleName}
           title={person.accessibleName}
-          className="flex size-8 items-center justify-center rounded-full border-2 border-bg bg-surface-selected text-xs font-extrabold text-accent shadow-sm"
+          className="flex size-8 items-center justify-center rounded-full border-2 border-bg bg-surface-selected shadow-sm"
           style={{
             backgroundColor: person.color,
             marginLeft: index === 0 ? 0 : '-0.375rem',
             zIndex: visible.length - index,
           }}
         >
-          <span aria-hidden="true">{initialsFor(person.name)}</span>
+          <ParticipantFace key={person.name} name={person.name} />
         </li>
       ))}
       {overflow > 0 && (
