@@ -120,7 +120,7 @@ export const CATALOG = {
         type: 'choice',
         label: 'Protocol',
         default: 'HTTP',
-        options: ['HTTP', 'gRPC'],
+        options: ['HTTP', 'gRPC', 'WebSocket'],
       },
     },
   },

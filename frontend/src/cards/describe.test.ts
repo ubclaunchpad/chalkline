@@ -56,6 +56,15 @@ describe('describeComponent', () => {
     }
   })
 
+  it.each(['gRPC', 'WebSocket'])(
+    'shows %s on a service with a saved protocol',
+    (protocol) => {
+      expect(describeComponent(component('service', { protocol }))).toBe(
+        protocol,
+      )
+    },
+  )
+
   it('follows the setting when it changes', () => {
     expect(
       describeComponent(component('database', { engine: 'MongoDB' })),
