@@ -80,8 +80,13 @@ const setup = (api: ToolbarApi | null = fakeApi().api, readOnly = false) => {
   )
   const parent = container.firstElementChild as HTMLElement
   const toolbar = screen.getByRole('toolbar', { name: 'Board tools' })
-  Object.defineProperty(toolbar, 'offsetWidth', { value: TOOLBAR.width })
-  Object.defineProperty(toolbar, 'offsetHeight', { value: TOOLBAR.height })
+  const horizontal = toolbar.getAttribute('aria-orientation') === 'horizontal'
+  Object.defineProperty(toolbar, 'offsetWidth', {
+    value: horizontal ? TOOLBAR.height : TOOLBAR.width,
+  })
+  Object.defineProperty(toolbar, 'offsetHeight', {
+    value: horizontal ? TOOLBAR.width : TOOLBAR.height,
+  })
   setBounds(parent, BOUNDS.width, BOUNDS.height)
   return {
     parent,
@@ -515,6 +520,25 @@ describe('FloatingToolbar movement', () => {
 
     expect(toolbar.style.transform).toBe(DEFAULT_TRANSFORM)
   })
+
+  it.each([
+    [800, 746, 8, 'vertical', 'left'],
+    [320, 266, 8, 'vertical', 'left'],
+    [800, 480, 8, 'horizontal', 'left'],
+    [800, 746, 140, 'vertical', undefined],
+    [320, 8, 8, 'horizontal', 'bottom'],
+  ])(
+    'keeps the return control clear on a %ipx canvas with toolbar at %i, %i',
+    (width, x, y, orientation, corner) => {
+      sessionStorage.setItem(
+        TOOLBAR_POSITION_KEY,
+        JSON.stringify({ x, y, orientation }),
+      )
+      const { toolbar, parent } = setup()
+      setBounds(parent, width, 424)
+      expect(toolbar.dataset.returnCorner).toBe(corner)
+    },
+  )
 
   it('restores the orientation when a drag is cancelled', () => {
     const { handle, toolbar } = setup()
