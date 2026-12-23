@@ -7,6 +7,31 @@ import (
 	"github.com/coder/websocket"
 )
 
+// Close codes the browser acts on. Any code other than closeAccessRefused means
+// it may try again.
+const (
+	closeAccessRefused websocket.StatusCode = 4003 // Codes from 4000 are for applications.
+	closeInvalidHello                       = websocket.StatusPolicyViolation
+	closeUnavailable                        = websocket.StatusTryAgainLater
+)
+
+// welcomeMessage tells a browser its ID and what it may do. The view key lets an
+// editor share a view-only link. The edit key is never sent to anyone.
+func welcomeMessage(clientID string, g grant) message {
+	access := "view"
+	if g.access == accessEdit {
+		access = "edit"
+	}
+	// A struct with only string fields always marshals successfully.
+	data, _ := json.Marshal(struct {
+		Type     string `json:"type"`
+		ClientID string `json:"clientId"`
+		Access   string `json:"access"`
+		ViewKey  string `json:"viewKey,omitempty"`
+	}{Type: "welcome", ClientID: clientID, Access: access, ViewKey: g.viewKey})
+	return message{kind: websocket.MessageText, data: data}
+}
+
 func lifecycleMessage(kind, clientID string) message {
 	// A struct with only string fields always marshals successfully. Encoding
 	// happens once; recipients can share the resulting immutable bytes.
@@ -65,6 +90,7 @@ const (
 	codeInvalidElement  = "invalid_element"
 	codeConflict        = "conflict"
 	codeBoardFull       = "board_full"
+	codeForbidden       = "forbidden"
 )
 
 // protocolError is a rejected message, reported back to its sender.

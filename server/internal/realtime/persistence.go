@@ -16,6 +16,7 @@ type PersistenceStore interface {
 	AppendOperations(context.Context, string, int64, []json.RawMessage) (int64, error)
 	LoadBoard(context.Context, string) (store.Snapshot, error)
 	Checkpoint(context.Context, string) (store.Snapshot, error)
+	keyStore
 }
 
 type PersistenceConfig struct {
@@ -237,6 +238,9 @@ func (h *Hub) persistRoom(id string, r *Room) {
 func (h *Hub) Shutdown(ctx context.Context) error {
 	h.mu.Lock()
 	h.closing = true
+	for a := range h.admitting {
+		a.cancel()
+	}
 	for _, r := range h.rooms {
 		r.mu.Lock()
 		for _, c := range r.clients {
@@ -250,7 +254,7 @@ func (h *Hub) Shutdown(ctx context.Context) error {
 	}
 	h.mu.Unlock()
 	done := make(chan struct{})
-	go func() { h.workers.Wait(); h.clients.Wait(); close(done) }()
+	go func() { h.admissions.Wait(); h.workers.Wait(); h.clients.Wait(); close(done) }()
 	select {
 	case <-done:
 		if h.cancelWorkers != nil {

@@ -3,11 +3,17 @@ package realtime
 import (
 	"context"
 	"crypto/rand"
+	"errors"
+	"log/slog"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/coder/websocket"
 )
+
+// helloTimeout is how long a new connection may take to send its hello.
+const helloTimeout = 10 * time.Second
 
 type Hub struct {
 	clients           sync.WaitGroup
@@ -16,46 +22,124 @@ type Hub struct {
 	workerCtx         context.Context
 	cancelWorkers     context.CancelFunc
 	workers           sync.WaitGroup
+	helloTimeout      time.Duration
+	admissions        sync.WaitGroup // Connections that have not joined a room yet.
 	closing           bool
 	mu                sync.Mutex
-	rooms             map[string]*Room // board ID → room
+	rooms             map[string]*Room        // board ID → room
+	admitting         map[*admission]struct{} // The same connections as admissions.
 }
 
 func NewHub() *Hub {
-	return &Hub{rooms: make(map[string]*Room)}
+	return &Hub{
+		rooms:        make(map[string]*Room),
+		admitting:    make(map[*admission]struct{}),
+		helloTimeout: helloTimeout,
+	}
 }
 
+// admission is a connection that has not joined a room yet. It may be using the
+// database, so Shutdown has to stop it and wait for it.
+type admission struct {
+	cancel context.CancelFunc
+}
+
+// admit starts tracking a connection, or reports false if the server is
+// shutting down. The returned function ends tracking and may be called twice.
+func (h *Hub) admit(cancel context.CancelFunc) (func(), bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closing {
+		return nil, false
+	}
+	a := &admission{cancel: cancel}
+	h.admitting[a] = struct{}{}
+	h.admissions.Add(1)
+	return sync.OnceFunc(func() {
+		h.mu.Lock()
+		delete(h.admitting, a)
+		h.mu.Unlock()
+		h.admissions.Done()
+	}), true
+}
+
+// HandleWebSocket opens the socket, waits for the browser's hello and decides
+// access. Only then does it load the board and join its room.
 func (h *Hub) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 	boardID := r.URL.Query().Get("board")
 	if err := validateBoardID(boardID); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if h.store != nil {
-		room, err := h.reserve(r.Context(), boardID)
-		if err != nil {
-			http.Error(w, "board unavailable", http.StatusServiceUnavailable)
-			return
-		}
-		defer h.releaseReservation(boardID, room)
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	admitted, ok := h.admit(cancel)
+	if !ok {
+		http.Error(w, "server is shutting down", http.StatusServiceUnavailable)
+		return
 	}
+	defer admitted()
 	conn, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return
 	}
 	defer conn.CloseNow()
+	// closeWith ends tracking first, because closing waits for the browser to
+	// answer and Shutdown should not wait for that.
+	closeWith := func(code websocket.StatusCode, reason string) {
+		admitted()
+		_ = conn.Close(code, reason)
+	}
+
+	// For this one message the library's limit is enough: it closes the
+	// connection if the message is too large.
+	conn.SetReadLimit(maxHelloBytes)
+	helloCtx, stopWaiting := context.WithTimeout(ctx, h.helloTimeout)
+	kind, data, err := conn.Read(helloCtx)
+	stopWaiting()
+	if err != nil {
+		return
+	}
+	presented, err := parseHello(kind, data)
+	if err != nil {
+		closeWith(closeInvalidHello, err.Error())
+		return
+	}
 	// The library's read limit closes oversized connections. Our reader instead
 	// bounds allocation, replies with an error, and drains the rejected message.
 	conn.SetReadLimit(-1)
 
-	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
-	client := newClient("c_"+rand.Text(), conn, cancel)
+	granted := grant{access: accessEdit} // Without a store there are no keys to check.
+	if h.store != nil {
+		dbCtx, stopDB := context.WithTimeout(ctx, h.persistenceConfig.DBTimeout)
+		granted, err = decideAccess(dbCtx, h.store, boardID, presented)
+		stopDB()
+		if errors.Is(err, errAccessRefused) {
+			slog.Info("connection refused", "board", boardID)
+			closeWith(closeAccessRefused, "access refused")
+			return
+		}
+		var room *Room
+		if err == nil {
+			room, err = h.reserve(ctx, boardID)
+		}
+		if err != nil {
+			if ctx.Err() == nil { // Otherwise the browser left or the server is stopping.
+				slog.Warn("board unavailable", "board", boardID)
+				closeWith(closeUnavailable, "board unavailable")
+			}
+			return
+		}
+		defer h.releaseReservation(boardID, room)
+	}
 
+	client := newClient("c_"+rand.Text(), conn, cancel)
+	client.access = granted.access
 	// Queue welcome before making the client visible to broadcasters. Its single
 	// writer will send this first, even if someone broadcasts during the join.
-	client.enqueue(lifecycleMessage("welcome", client.id))
+	client.enqueue(welcomeMessage(client.id, granted))
 	room := h.join(boardID, client)
+	admitted() // From here, Shutdown finds the client through its room.
 	if room == nil {
 		return
 	}
