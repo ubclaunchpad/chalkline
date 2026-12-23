@@ -1,3 +1,4 @@
+import type { BoardAccess, BoardKeys } from './boardKeys'
 import {
   parseServerMessage,
   type ClientMessage,
@@ -7,15 +8,17 @@ import {
 
 /**
  * Where the connection is right now. `closed` covers both waiting to
- * retry after a drop and being closed for good with `close()`.
+ * retry after a drop and being closed for good with `close()`. `refused` means
+ * the server turned this link away, so there is no point in retrying.
  */
-export type ConnectionStatus = 'connecting' | 'open' | 'closed'
+export type ConnectionStatus = 'connecting' | 'open' | 'closed' | 'refused'
 
 /** One shared WebSocket connection to a board, returned by `connectToBoard`. */
 export interface BoardConnection {
   /**
    * Sends a message to the server as JSON. Messages sent while the
-   * connection is not open are dropped, not queued.
+   * connection is not open are dropped, not queued. A `change` is also
+   * dropped unless this page has edit access.
    */
   send(message: ClientMessage): void
 
@@ -47,6 +50,19 @@ export interface BoardConnection {
    */
   clientId(): string | null
 
+  /**
+   * Returns what this page may do, or `null` before the first `welcome` and
+   * after a refusal. It is kept while reconnecting.
+   */
+  access(): BoardAccess | null
+
+  /**
+   * Calls `handler` each time access changes, not with the current value.
+   *
+   * @returns A function that unsubscribes the handler.
+   */
+  onAccess(handler: (access: BoardAccess | null) => void): () => void
+
   /** Closes the socket and stops retrying. The connection can't be reopened. */
   close(): void
 }
@@ -74,20 +90,29 @@ function callSafely<T>(handler: (value: T) => void, value: T) {
 // After a drop, wait 1s, then 2s, then 5s before every later attempt.
 const RETRY_DELAYS_MS = [1000, 2000, 5000]
 
+// Sent by the server when a key doesn't open the board (docs/protocol.md).
+const CLOSE_ACCESS_REFUSED = 4003
+
 /**
  * Opens a WebSocket connection to a board and keeps it open.
  *
  * Connecting starts straight away. If the socket drops, it retries after
  * 1s, then 2s, then every 5s. The delays start over once the server
  * sends `welcome` again.
- * Retrying only stops when `close()` is called.
+ * Retrying only stops when `close()` is called or the server refuses access.
  *
  * @param boardId The board to join, sent as `?board=` on the socket URL.
+ * @param keys Chooses the key to present. It is sent in the first message, not
+ * in the URL, because servers and proxies often log URLs.
  */
-export function connectToBoard(boardId: string): BoardConnection {
+export function connectToBoard(
+  boardId: string,
+  keys: BoardKeys,
+): BoardConnection {
   let socket: WebSocket | null = null
   let status: ConnectionStatus = 'connecting'
   let clientId: string | null = null
+  let access: BoardAccess | null = null
 
   let failedAttempts = 0
   let retryTimer: ReturnType<typeof setTimeout> | undefined
@@ -96,6 +121,7 @@ export function connectToBoard(boardId: string): BoardConnection {
   type Handler = (message: ServerMessage) => void
   const handlers = new Map<ServerMessageType, Set<Handler>>()
   const statusHandlers = new Set<(status: ConnectionStatus) => void>()
+  const accessHandlers = new Set<(access: BoardAccess | null) => void>()
 
   // Returns false if a status handler called close(), so callers can stop.
   function setStatus(next: ConnectionStatus): boolean {
@@ -112,6 +138,11 @@ export function connectToBoard(boardId: string): BoardConnection {
     return !closedByUser
   }
 
+  function setAccess(next: BoardAccess | null) {
+    access = next
+    for (const handler of [...accessHandlers]) callSafely(handler, next)
+  }
+
   function connect() {
     if (!setStatus('connecting')) return
     const ws = new WebSocket(socketUrl(boardId))
@@ -119,6 +150,7 @@ export function connectToBoard(boardId: string): BoardConnection {
 
     ws.onopen = () => {
       if (closedByUser) return
+      ws.send(JSON.stringify(keys.hello()))
       setStatus('open')
     }
 
@@ -133,6 +165,7 @@ export function connectToBoard(boardId: string): BoardConnection {
         // Resetting on open instead would retry every second against a
         // server that opens the socket and then rejects it.
         failedAttempts = 0
+        setAccess(keys.accepted(message))
       }
 
       const subscribers = handlers.get(message.type)
@@ -140,10 +173,15 @@ export function connectToBoard(boardId: string): BoardConnection {
       for (const handler of [...subscribers]) callSafely(handler, message)
     }
 
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       if (closedByUser) return
       socket = null
       clientId = null
+      if (event.code === CLOSE_ACCESS_REFUSED) {
+        setAccess(null)
+        setStatus('refused')
+        return
+      }
       if (!setStatus('closed')) return
 
       // delay for reconnecting
@@ -159,6 +197,8 @@ export function connectToBoard(boardId: string): BoardConnection {
   return {
     send(message) {
       if (status !== 'open' || socket === null) return
+      // The server refuses these too. Scene sync can send without checking.
+      if (message.type === 'change' && access?.level !== 'edit') return
       socket.send(JSON.stringify(message))
     },
 
@@ -185,6 +225,13 @@ export function connectToBoard(boardId: string): BoardConnection {
       }
     },
     clientId: () => clientId,
+    access: () => access,
+    onAccess(handler) {
+      accessHandlers.add(handler)
+      return () => {
+        accessHandlers.delete(handler)
+      }
+    },
     close() {
       closedByUser = true
       clearTimeout(retryTimer)

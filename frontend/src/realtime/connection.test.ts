@@ -8,7 +8,7 @@ import {
   type MockInstance,
 } from 'vitest'
 import { connectToBoard } from './connection'
-import { FakeWebSocket } from './fakeWebSocket'
+import { fakeBoardKeys, fakeHello, FakeWebSocket } from './fakeWebSocket'
 
 function latestSocket(): FakeWebSocket {
   const socket = FakeWebSocket.instances.at(-1)
@@ -34,6 +34,9 @@ const cursorMessage = {
   color: '#e03131',
 }
 
+const editorWelcome = { type: 'welcome', clientId: 'c_7f3a', access: 'edit' }
+const viewerWelcome = { type: 'welcome', clientId: 'c_7f3a', access: 'view' }
+
 beforeEach(() => {
   FakeWebSocket.instances = []
   vi.useFakeTimers()
@@ -49,25 +52,25 @@ afterEach(() => {
 describe('connectToBoard', () => {
   describe('connecting', () => {
     it('opens a socket for the board', () => {
-      connectToBoard('abc')
+      connectToBoard('abc', fakeBoardKeys)
       expect(latestSocket().url).toBe('ws://localhost:5173/ws?board=abc')
     })
 
     it('uses wss on https pages', () => {
       vi.stubGlobal('window', { location: { href: 'https://example.com/' } })
-      connectToBoard('abc')
+      connectToBoard('abc', fakeBoardKeys)
       expect(latestSocket().url).toBe('wss://example.com/ws?board=abc')
     })
 
     it('is connecting until the socket opens', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       expect(connection.status()).toBe('connecting')
       latestSocket().serverOpens()
       expect(connection.status()).toBe('open')
     })
 
     it('tells status handlers about each change', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       const seen: string[] = []
       connection.onStatus((status) => seen.push(status))
 
@@ -79,7 +82,7 @@ describe('connectToBoard', () => {
     })
 
     it('stops telling a status handler after it unsubscribes', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       const handler = vi.fn()
       const unsubscribe = connection.onStatus(handler)
 
@@ -92,35 +95,40 @@ describe('connectToBoard', () => {
 
   describe('sending', () => {
     it('sends messages as JSON once open', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       latestSocket().serverOpens()
+      latestSocket().serverSends(editorWelcome)
 
       connection.send({ type: 'change', elements: [] })
 
-      expect(latestSocket().sent).toEqual(['{"type":"change","elements":[]}'])
+      expect(latestSocket().sent).toEqual([
+        fakeHello,
+        '{"type":"change","elements":[]}',
+      ])
     })
 
     it('ignores messages sent before the socket opens', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       connection.send({ type: 'change', elements: [] })
       expect(latestSocket().sent).toEqual([])
     })
 
     it('ignores messages sent while waiting to reconnect', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       const firstSocket = latestSocket()
       firstSocket.serverOpens()
+      firstSocket.serverSends(editorWelcome)
       firstSocket.serverDrops()
 
       connection.send({ type: 'change', elements: [] })
 
-      expect(firstSocket.sent).toEqual([])
+      expect(firstSocket.sent).toEqual([fakeHello])
     })
   })
 
   describe('receiving', () => {
     it('passes messages to handlers of that type only', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       const onCursor = vi.fn()
       const onLeave = vi.fn()
       connection.on('cursor', onCursor)
@@ -133,7 +141,7 @@ describe('connectToBoard', () => {
     })
 
     it('passes each message to every handler of that type', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       const first = vi.fn()
       const second = vi.fn()
       connection.on('cursor', first)
@@ -146,7 +154,7 @@ describe('connectToBoard', () => {
     })
 
     it('stops passing messages after a handler unsubscribes', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       const onCursor = vi.fn()
       const unsubscribe = connection.on('cursor', onCursor)
 
@@ -157,7 +165,7 @@ describe('connectToBoard', () => {
     })
 
     it('ignores invalid messages', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       const onWelcome = vi.fn()
       connection.on('welcome', onWelcome)
 
@@ -169,7 +177,7 @@ describe('connectToBoard', () => {
     })
 
     it('keeps handlers after reconnecting', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       const onCursor = vi.fn()
       connection.on('cursor', onCursor)
 
@@ -183,38 +191,137 @@ describe('connectToBoard', () => {
 
   describe('clientId', () => {
     it('is null until the welcome message arrives', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       expect(connection.clientId()).toBeNull()
     })
 
     it('comes from the welcome message', () => {
-      const connection = connectToBoard('abc')
-      latestSocket().serverSends({ type: 'welcome', clientId: 'c_7f3a' })
+      const connection = connectToBoard('abc', fakeBoardKeys)
+      latestSocket().serverSends({
+        type: 'welcome',
+        clientId: 'c_7f3a',
+        access: 'edit',
+      })
       expect(connection.clientId()).toBe('c_7f3a')
     })
 
     it('is forgotten when the connection drops', () => {
-      const connection = connectToBoard('abc')
-      latestSocket().serverSends({ type: 'welcome', clientId: 'c_7f3a' })
+      const connection = connectToBoard('abc', fakeBoardKeys)
+      latestSocket().serverSends({
+        type: 'welcome',
+        clientId: 'c_7f3a',
+        access: 'edit',
+      })
       latestSocket().serverDrops()
       expect(connection.clientId()).toBeNull()
     })
 
     it('comes from the new welcome message after reconnecting', () => {
-      const connection = connectToBoard('abc')
-      latestSocket().serverSends({ type: 'welcome', clientId: 'c_7f3a' })
+      const connection = connectToBoard('abc', fakeBoardKeys)
+      latestSocket().serverSends({
+        type: 'welcome',
+        clientId: 'c_7f3a',
+        access: 'edit',
+      })
       latestSocket().serverDrops()
       vi.advanceTimersByTime(1000)
 
-      latestSocket().serverSends({ type: 'welcome', clientId: 'c_2b8e' })
+      latestSocket().serverSends({
+        type: 'welcome',
+        clientId: 'c_2b8e',
+        access: 'edit',
+      })
 
       expect(connection.clientId()).toBe('c_2b8e')
     })
   })
 
+  describe('access', () => {
+    it('says hello first on every attempt, before reporting open', () => {
+      const connection = connectToBoard('abc', fakeBoardKeys)
+      const sentWhenOpen: string[][] = []
+      connection.onStatus((status) => {
+        if (status === 'open') sentWhenOpen.push([...latestSocket().sent])
+      })
+
+      latestSocket().serverOpens()
+      latestSocket().serverDrops()
+      vi.advanceTimersByTime(1000)
+      latestSocket().serverOpens()
+
+      expect(sentWhenOpen).toEqual([[fakeHello], [fakeHello]])
+    })
+
+    it('never puts the key in the socket URL', () => {
+      vi.stubGlobal('window', {
+        location: { href: 'http://localhost:5173/?board=abc#key=secret' },
+      })
+      connectToBoard('abc', fakeBoardKeys)
+      expect(latestSocket().url).toBe('ws://localhost:5173/ws?board=abc')
+    })
+
+    it('comes from welcome and is kept while reconnecting', () => {
+      const connection = connectToBoard('abc', fakeBoardKeys)
+      const seen = vi.fn()
+      connection.onAccess(seen)
+      expect(connection.access()).toBeNull()
+
+      latestSocket().serverOpens()
+      latestSocket().serverSends(viewerWelcome)
+      latestSocket().serverDrops()
+
+      expect(connection.access()).toEqual({ level: 'view' })
+      expect(seen).toHaveBeenCalledExactlyOnceWith({ level: 'view' })
+    })
+
+    it("drops a viewer's changes but sends their cursor", () => {
+      const connection = connectToBoard('abc', fakeBoardKeys)
+      latestSocket().serverOpens()
+      latestSocket().serverSends(viewerWelcome)
+
+      connection.send({ type: 'change', elements: [] })
+      const cursor = { x: 1, y: 2, name: 'Kathy', color: '#e03131' }
+      connection.send({ type: 'cursor', ...cursor })
+
+      expect(latestSocket().sent).toEqual([
+        fakeHello,
+        JSON.stringify({ type: 'cursor', ...cursor }),
+      ])
+    })
+
+    it('drops changes made before the server decides', () => {
+      const connection = connectToBoard('abc', fakeBoardKeys)
+      latestSocket().serverOpens()
+      connection.send({ type: 'change', elements: [] })
+      expect(latestSocket().sent).toEqual([fakeHello])
+    })
+
+    it('stops for good when access is refused', () => {
+      const connection = connectToBoard('abc', fakeBoardKeys)
+      latestSocket().serverOpens()
+      latestSocket().serverSends(editorWelcome)
+
+      latestSocket().serverRefuses()
+      vi.advanceTimersByTime(60_000)
+
+      expect(connection.status()).toBe('refused')
+      expect(connection.access()).toBeNull()
+      expect(connection.clientId()).toBeNull()
+      expect(FakeWebSocket.instances).toHaveLength(1)
+    })
+
+    it.each([1006, 1008, 1009, 1013])('retries after close code %i', (code) => {
+      const connection = connectToBoard('abc', fakeBoardKeys)
+      latestSocket().serverOpens()
+      latestSocket().serverDrops(code)
+      expect(connection.status()).toBe('closed')
+      expectRetryAfter(1000)
+    })
+  })
+
   describe('retrying', () => {
     it('retries after 1s, then 2s, then every 5s', () => {
-      connectToBoard('abc')
+      connectToBoard('abc', fakeBoardKeys)
       latestSocket().serverOpens()
 
       latestSocket().serverDrops()
@@ -228,21 +335,25 @@ describe('connectToBoard', () => {
     })
 
     it('is closed while waiting to retry', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       latestSocket().serverOpens()
       latestSocket().serverDrops()
       expect(connection.status()).toBe('closed')
     })
 
     it('starts the delays over once the server welcomes it again', () => {
-      connectToBoard('abc')
+      connectToBoard('abc', fakeBoardKeys)
       latestSocket().serverDrops()
       expectRetryAfter(1000)
       latestSocket().serverDrops()
       expectRetryAfter(2000)
 
       latestSocket().serverOpens()
-      latestSocket().serverSends({ type: 'welcome', clientId: 'c_7f3a' })
+      latestSocket().serverSends({
+        type: 'welcome',
+        clientId: 'c_7f3a',
+        access: 'edit',
+      })
       latestSocket().serverDrops()
       expectRetryAfter(1000)
     })
@@ -250,7 +361,7 @@ describe('connectToBoard', () => {
     // A server that accepts the socket and then closes it, for example
     // because it rejects the board, must not be retried every second.
     it('keeps growing the delays when the server drops before welcoming', () => {
-      connectToBoard('abc')
+      connectToBoard('abc', fakeBoardKeys)
 
       latestSocket().serverOpens()
       latestSocket().serverDrops()
@@ -264,7 +375,7 @@ describe('connectToBoard', () => {
     })
 
     it('retries for the same board', () => {
-      connectToBoard('abc')
+      connectToBoard('abc', fakeBoardKeys)
       latestSocket().serverDrops()
       vi.advanceTimersByTime(1000)
       expect(latestSocket().url).toBe('ws://localhost:5173/ws?board=abc')
@@ -273,7 +384,7 @@ describe('connectToBoard', () => {
 
   describe('close', () => {
     it('closes the socket and reports closed', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       latestSocket().serverOpens()
 
       connection.close()
@@ -283,7 +394,7 @@ describe('connectToBoard', () => {
     })
 
     it('does not retry after closing', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       latestSocket().serverOpens()
 
       connection.close()
@@ -293,7 +404,7 @@ describe('connectToBoard', () => {
     })
 
     it('cancels a retry that is already waiting', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       latestSocket().serverDrops()
 
       connection.close()
@@ -303,17 +414,18 @@ describe('connectToBoard', () => {
     })
 
     it('ignores sends after closing', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       latestSocket().serverOpens()
+      latestSocket().serverSends(editorWelcome)
 
       connection.close()
       connection.send({ type: 'change', elements: [] })
 
-      expect(latestSocket().sent).toEqual([])
+      expect(latestSocket().sent).toEqual([fakeHello])
     })
 
     it('ignores messages that arrive after closing', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       const socket = latestSocket()
       const onCursor = vi.fn()
       connection.on('cursor', onCursor)
@@ -321,17 +433,25 @@ describe('connectToBoard', () => {
 
       connection.close()
       socket.serverSends(cursorMessage)
-      socket.serverSends({ type: 'welcome', clientId: 'c_7f3a' })
+      socket.serverSends({
+        type: 'welcome',
+        clientId: 'c_7f3a',
+        access: 'edit',
+      })
 
       expect(onCursor).not.toHaveBeenCalled()
       expect(connection.clientId()).toBeNull()
     })
 
     it('clears a welcomed client ID when explicitly closed', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       const socket = latestSocket()
       socket.serverOpens()
-      socket.serverSends({ type: 'welcome', clientId: 'c_before_close' })
+      socket.serverSends({
+        type: 'welcome',
+        clientId: 'c_before_close',
+        access: 'edit',
+      })
       expect(connection.clientId()).toBe('c_before_close')
 
       const identitiesOnClose: (string | null)[] = []
@@ -345,14 +465,18 @@ describe('connectToBoard', () => {
       expect(connection.clientId()).toBeNull()
       expect(identitiesOnClose).toEqual([null])
 
-      socket.serverSends({ type: 'welcome', clientId: 'c_after_close' })
+      socket.serverSends({
+        type: 'welcome',
+        clientId: 'c_after_close',
+        access: 'edit',
+      })
       expect(connection.clientId()).toBeNull()
       vi.advanceTimersByTime(60_000)
       expect(FakeWebSocket.instances).toHaveLength(1)
     })
 
     it('stays closed if the socket opens after closing', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       const socket = latestSocket()
 
       connection.close()
@@ -362,7 +486,7 @@ describe('connectToBoard', () => {
     })
 
     it('does not send a stale open after a handler closes on open', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       connection.onStatus((status) => {
         if (status === 'open') connection.close()
       })
@@ -376,7 +500,7 @@ describe('connectToBoard', () => {
     })
 
     it('does not retry when a status handler closes on a drop', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       connection.onStatus((status) => {
         if (status === 'closed') connection.close()
       })
@@ -389,7 +513,7 @@ describe('connectToBoard', () => {
     })
 
     it('does not open a socket when a status handler closes while reconnecting', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       connection.onStatus((status) => {
         if (status === 'connecting') connection.close()
       })
@@ -415,7 +539,7 @@ describe('connectToBoard', () => {
     })
 
     it('keeps retrying when a status handler throws', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       connection.onStatus(() => {
         throw new Error('broken status handler')
       })
@@ -427,7 +551,7 @@ describe('connectToBoard', () => {
     })
 
     it('still tells other status handlers when one throws', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       const handler = vi.fn()
       connection.onStatus(() => {
         throw new Error('broken status handler')
@@ -440,7 +564,7 @@ describe('connectToBoard', () => {
     })
 
     it('still passes messages to other handlers when one throws', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       const handler = vi.fn()
       connection.on('cursor', () => {
         throw new Error('broken cursor handler')
@@ -454,7 +578,7 @@ describe('connectToBoard', () => {
     })
 
     it('logs the error', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       const error = new Error('broken status handler')
       connection.onStatus(() => {
         throw error
@@ -470,7 +594,7 @@ describe('connectToBoard', () => {
     // Follows the order a real server uses: open, then welcome, then
     // messages. The focused tests above check each step on its own.
     it('reconnects with a new identity and keeps subscribers until closed', () => {
-      const connection = connectToBoard('abc')
+      const connection = connectToBoard('abc', fakeBoardKeys)
       const statuses: string[] = []
       connection.onStatus((status) => statuses.push(status))
       const onCursor = vi.fn()
@@ -479,11 +603,18 @@ describe('connectToBoard', () => {
       // First connection: open, welcome, then send and receive.
       const firstSocket = latestSocket()
       firstSocket.serverOpens()
-      firstSocket.serverSends({ type: 'welcome', clientId: 'c_first' })
+      firstSocket.serverSends({
+        type: 'welcome',
+        clientId: 'c_first',
+        access: 'edit',
+      })
       expect(connection.clientId()).toBe('c_first')
 
       connection.send({ type: 'change', elements: [] })
-      expect(firstSocket.sent).toEqual(['{"type":"change","elements":[]}'])
+      expect(firstSocket.sent).toEqual([
+        fakeHello,
+        '{"type":"change","elements":[]}',
+      ])
       firstSocket.serverSends(cursorMessage)
       expect(onCursor).toHaveBeenCalledTimes(1)
 
@@ -497,13 +628,20 @@ describe('connectToBoard', () => {
       const secondSocket = latestSocket()
       expect(secondSocket).not.toBe(firstSocket)
       secondSocket.serverOpens()
-      secondSocket.serverSends({ type: 'welcome', clientId: 'c_second' })
+      secondSocket.serverSends({
+        type: 'welcome',
+        clientId: 'c_second',
+        access: 'edit',
+      })
       expect(connection.clientId()).toBe('c_second')
 
       secondSocket.serverSends(cursorMessage)
       expect(onCursor).toHaveBeenCalledTimes(2)
       connection.send({ type: 'change', elements: [] })
-      expect(secondSocket.sent).toEqual(['{"type":"change","elements":[]}'])
+      expect(secondSocket.sent).toEqual([
+        fakeHello,
+        '{"type":"change","elements":[]}',
+      ])
 
       // Explicit close: socket closed, identity cleared, no more retries.
       connection.close()
