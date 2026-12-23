@@ -12,8 +12,9 @@ upgrading, the server requires a valid UTF-8 board ID with 1–64 Unicode code
 points; otherwise it returns HTTP 400. IDs are used exactly as supplied, without
 trimming or normalization. Default WebSocket origin checks remain enabled.
 
-The server sends `{"type":"welcome","clientId":"c_..."}` first, then exactly
-one `snapshot` of the room's board (see [Joining a board](#joining-a-board)),
+The browser speaks first, with a `hello` that says which key it has (see
+[Who can open a board](#who-can-open-a-board)). Once the server has allowed it
+in, it sends `welcome`, then exactly one `snapshot` of the room's board (see [Joining a board](#joining-a-board)),
 then the room's `participants` roster (see [Who is in the room](#who-is-in-the-room)).
 Each room keeps its own copy of the board in memory and judges every change
 against it (see [Sending changes](#sending-changes)). Accepted messages go to
@@ -81,16 +82,19 @@ correct it.
 Browser messages are UTF-8 JSON objects sent as WebSocket text messages:
 
 ```json
+{"type":"hello","claim":"<43 characters>"}
 {"type":"change","elements":[],"batchId":"optional"}
 {"type":"cursor","x":120.5,"y":88,"name":"Kathy","color":"#e03131"}
 ```
 
-The envelope must be a JSON object whose exact `type` is `change` or `cursor`.
+After `hello`, which is sent once, the envelope must be a JSON object whose exact
+`type` is `change` or `cursor`.
 Browsers cannot send `welcome`, `snapshot`, `leave`, or `participants`; those
 get an `invalid_message` error and never change room membership. Unknown
 top-level fields are preserved. Every forwarded message has
 `"from":"c_..."` set from the connection, replacing any browser-supplied value.
-This is a connection identity, not authentication or board access control.
+This is a connection identity, not authentication. Access is decided once, from
+`hello`.
 
 A `change` must have an `elements` array. Each element must be a JSON object,
 with keys matched exactly and case-sensitively:
@@ -119,6 +123,7 @@ forwarded:
 | `conflict` | same `version` and `versionNonce` as the room's copy, different content | `same version and versionNonce with different content` |
 | `persistence_unavailable` | saving failed, pending buffer is full, or shutdown has begun | `Saving is unavailable; new changes are temporarily rejected` |
 | `board_full` | the change would grow the board past its limit | `board is full` |
+| `forbidden` | a viewer sent a valid `change` | `this link is view-only` |
 
 `elementId` is set for `conflict`, and for `invalid_element` when the element's
 `id` is a string, cut to its first 64 code points. `batchId` echoes the change's
@@ -137,10 +142,84 @@ channel, avoiding sends to a closed channel during concurrent broadcasts.
 Server shutdown also cancels active connections. A reconnecting client receives
 the room's snapshot; see [How the browser catches up](#how-the-browser-catches-up).
 
+## Who can open a board
+
+Each new board has two links: `?board=<id>#key=<edit key>` and
+`?board=<id>#key=<view key>`. Browsers never send the part after `#` to a server,
+and the page sends the key in its first message rather than in the socket URL,
+because servers and proxies often log URLs.
+
+**The keys.** The browser makes the edit key: 32 random bytes, written as 43
+URL-safe base64 characters. The server calculates the view key from it with a
+one-way function, so a viewer can't work out the edit key. The server never sends
+an edit key to anyone.
+
+**`hello`** is the first message on every connection, with exactly one of:
+
+- `key`: "I was given this link." It never creates a board.
+- `claim`: "This is my own edit key." It creates the board if it doesn't exist.
+
+The browser saves its claim before connecting and sends the same one until it is
+let in. If the server's reply is lost, the repeated claim proves who created the
+board. `frontend/src/realtime/boardKeys.ts` chooses what to send.
+
+**The rules**, in `decideAccess` (`server/internal/realtime/access.go`). The first
+match wins:
+
+| Board | `key` | `claim` |
+| --- | --- | --- |
+| Named `demo` | edit | edit |
+| Exists without keys (made before share links) | edit | edit |
+| Exists with keys | edit or view if it matches, otherwise refused | edit if it is the edit key, otherwise refused |
+| Doesn't exist | refused | creates the board, with edit access |
+
+**`welcome`** says what was allowed. Editors of a board with keys also get the view
+key, so they can share it:
+
+```json
+{"type":"welcome","clientId":"c_...","access":"edit","viewKey":"<43 characters>"}
+{"type":"welcome","clientId":"c_...","access":"view"}
+```
+
+Viewers receive everything and can send cursors. Their changes get `forbidden` and
+go nowhere. The browser also disables editing, but the server is what enforces it.
+
+**If the connection isn't allowed in**, the server closes it:
+
+| Code | When | The browser |
+| --- | --- | --- |
+| `4003` | Access refused. The reason is the same for a wrong key and a missing board. | stops, and explains |
+| `1008` | The first message isn't a valid `hello`, or its claim isn't a well-formed key | retries |
+| `1009` | `hello` is over 4 KiB | retries |
+| `1013` | Keys or board data couldn't be loaded | retries |
+| none | No `hello` within 10 seconds, or the server is shutting down | retries |
+
+```gherkin
+Scenario: A viewer opens a view-only link
+  Given Alice created a board and shared its view link with Bob
+  When Bob opens the link
+  Then Bob sees Alice's edits live and a "View only" badge
+  And a change sent from Bob's browser gets forbidden and reaches nobody
+
+Scenario: Two people open a new board at the same moment
+  Given nobody has opened the board before
+  When Alice and Bob both open it without a key
+  Then exactly one of them becomes its creator
+  And the other is refused
+
+Scenario: The creator's connection drops before the server replies
+  Given Alice's claim created the board but the reply was lost
+  When her browser reconnects or she reloads the page
+  Then she still has edit access
+```
+
+These are covered by `sharing_test.go`, `access_test.go`, `keys_test.go` and
+`boardKeys.test.ts`.
+
 ## Joining a board
 
 ```json
-{"type":"welcome","clientId":"c_..."}
+{"type":"welcome","clientId":"c_...","access":"edit"}
 {"type":"snapshot","elements":[ ... ]}
 {"type":"participants","clientIds":["c_..."]}
 ```
@@ -181,7 +260,8 @@ The browser applies the snapshot on every join and reconnect (#51):
    and property-panel saves. Image and file drops are stopped before they
    reach Excalidraw, whose drop handler ignores view mode. A panel value whose
    save was refused is saved once editing resumes. The status reads
-   "Connecting…", "Catching up…", "Connected" or "Reconnecting…". An invalid
+   "Connecting…", "Catching up…", "Connected", "Reconnecting…" or, if the link
+   was refused, "No access". Viewers stay read-only once caught up. An invalid
    snapshot leaves the board catching up; it never becomes editable from one.
    "Connected" only means caught up; it never means saved.
 2. **Hold the snapshot until the editor is ready.** The snapshot usually
@@ -400,7 +480,9 @@ if the rule above surprises users.
 
 ## Persistence failures
 
-Before upgrade, loading errors return HTTP 503 rather than an empty snapshot.
+If keys or board data can't be loaded, the server closes the connection with
+`1013` rather than sending an empty snapshot. HTTP 503 is only returned for new
+connections while the server shuts down.
 Only a genuinely unknown board starts empty. Saving is buffered: changes are
 normally logged every 250 ms and dirty boards checkpointed every 30 seconds.
 On a log failure, the server retains pending data, sends `persistence_unavailable`

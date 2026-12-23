@@ -91,7 +91,7 @@ rejected edits (#74). Saved-state UI is separate work.
 
 `LoadBoard` reads a consistent snapshot and contiguous log tail. Concurrent joins
 share one load outside hub/room locks. Only `ErrNotFound` starts an empty board;
-other failures reject the join with HTTP 503. Hydration rebuilds element
+other failures close the connection with `1013`, so the browser retries. Hydration rebuilds element
 fingerprints and byte accounting while keeping tombstones and every field. It
 checks the hard board size limit, not the lower limit for adding new elements.
 The restored scene is queued after welcome and before subsequent changes.
@@ -109,6 +109,32 @@ reuses unchanged checkpoints. Snapshots and covered operations are retained;
 retention cleanup is deferred. Reconstruction preserves accepted element JSON
 and sorts elements by ID; conflict resolution remains the room's responsibility.
 No database calls hold room or hub locks.
+
+### Board keys
+
+`boards.edit_key_hash` and `boards.view_key_hash` hold SHA-256 hashes of a board's
+two keys; the keys themselves are never stored or logged. Both are set together
+when the board is created, by one insert that does nothing if the board exists, so
+only one person can create it. Both empty means the board has no keys and anyone
+can edit it. That is the case for `demo` and every board made before share links.
+See the [protocol](protocol.md#who-can-open-a-board) for the access rules.
+
+- The server reads the hashes from PostgreSQL on every connection. While the
+  database is down, nobody can join or reconnect to a board except `demo`, but
+  people already connected stay.
+- **Rolling back the server opens every board**, because older versions don't check
+  keys. The hashes are kept, so protection returns with the newer version. Boards
+  first saved in between have no keys.
+- **Don't undo migration `00004_board_keys.sql` once boards have keys.** It deletes
+  them, and those boards become open to everyone.
+- After a release or a rollback, tabs that were already open need a refresh.
+- Links can't be reset yet. The view key is calculated from the edit key, so
+  resetting a board's edit link will change its view link too.
+- Existing boards could get keys later by letting an editor of a board without keys
+  send a claim that fills the empty hashes. Everyone else would then need a link.
+
+Shutdown also cancels and waits for connections that haven't joined a room yet,
+because they may be using the database.
 
 Storage acceptance scenarios (automated in store tests):
 
