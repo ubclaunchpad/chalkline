@@ -68,6 +68,15 @@ import { ChalklineIcon } from '../design/Icon'
 </button>
 ```
 
+## Participant avatars
+
+The top bar uses [Line Face](https://www.dicebear.com/styles/line-face/) by
+DiceBear ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)).
+The browser generates each face from the display name using DiceBear's lite
+core and a single bundled style. The transparent SVG keeps the participant's
+cursor colour visible. If generation or loading fails, a Tabler user icon
+takes its place.
+
 ## Logo
 
 `Logo` uses the outlined SVG exported from Figma, keeps its 619:109 aspect
