@@ -46,6 +46,79 @@ describe('clampPosition', () => {
   })
 })
 
+describe('clampPosition with areas to avoid', () => {
+  // A horizontal toolbar and a zoom bar in the bottom-right corner.
+  const zoom = { x: 600, y: 548, width: 184, height: 36 }
+  const docked: ToolbarLayout = {
+    bounds: { width: 800, height: 600 },
+    toolbar: { width: 300, height: 46 },
+    avoid: [zoom],
+  }
+  const clearOf = (
+    position: { x: number; y: number },
+    rect: typeof zoom,
+    size = docked.toolbar,
+  ) =>
+    position.x + size.width + EDGE_MARGIN <= rect.x ||
+    rect.x + rect.width + EDGE_MARGIN <= position.x ||
+    position.y + size.height + EDGE_MARGIN <= rect.y ||
+    rect.y + rect.height + EDGE_MARGIN <= position.y
+
+  it('leaves a toolbar that is already clear where it is', () => {
+    expect(clampPosition({ x: 100, y: 546 }, docked)).toEqual({
+      x: 100,
+      y: 546,
+    })
+  })
+
+  it('slides a toolbar docked on the zoom bar along the edge, beside it', () => {
+    const position = clampPosition({ x: 500, y: 546 }, docked)
+
+    expect(position).toEqual({ x: 600 - EDGE_MARGIN - 300, y: 546 })
+    expect(clearOf(position, zoom)).toBe(true)
+  })
+
+  it('keeps the gap from the zoom bar, not just no overlap', () => {
+    const position = clampPosition({ x: 600 - 300 - 4, y: 546 }, docked)
+
+    expect(position.x).toBe(600 - EDGE_MARGIN - 300)
+  })
+
+  it('moves the shortest way out, even upwards', () => {
+    const tall: ToolbarLayout = {
+      bounds: { width: 800, height: 600 },
+      toolbar: { width: 50, height: 300 },
+      avoid: [zoom],
+    }
+    const position = clampPosition({ x: 742, y: 400 }, tall)
+
+    expect(position).toEqual({ x: 742, y: 548 - EDGE_MARGIN - 300 })
+    expect(clearOf(position, zoom, tall.toolbar)).toBe(true)
+  })
+
+  it('stays put when no clear spot fits inside the canvas', () => {
+    const cramped: ToolbarLayout = {
+      bounds: { width: 320, height: 80 },
+      toolbar: { width: 300, height: 46 },
+      avoid: [{ x: 8, y: 8, width: 304, height: 64 }],
+    }
+
+    expect(clampPosition({ x: 8, y: 20 }, cramped)).toEqual({ x: 8, y: 20 })
+  })
+
+  it('never moves into a second area to avoid', () => {
+    const twoAreas: ToolbarLayout = {
+      ...docked,
+      avoid: [zoom, { x: 250, y: 548, width: 60, height: 36 }],
+    }
+    const position = clampPosition({ x: 500, y: 546 }, twoAreas)
+
+    for (const rect of twoAreas.avoid ?? []) {
+      expect(clearOf(position, rect)).toBe(true)
+    }
+  })
+})
+
 describe('defaultPosition', () => {
   it('centres the toolbar vertically near the left edge', () => {
     expect(defaultPosition(layout)).toEqual({ x: 16, y: 150 })

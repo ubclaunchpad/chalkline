@@ -1,5 +1,6 @@
 /* Excalidraw 0.18.1 has no toolbar-replacement API. Keep every version-specific
-   selector here, and recheck them when upgrading. */
+   selector here, and recheck them when upgrading. Dialogs, zoom and keyboard
+   shortcuts stay available. */
 .excalidraw .App-menu_top .shapes-section {
   visibility: hidden;
 }
@@ -8,11 +9,16 @@
   display: none;
 }
 
-.excalidraw .default-sidebar-trigger {
+/* The board design has no library or shape properties panel (stroke, fill,
+   sloppiness). display: none also takes them out of the tab order. Component
+   styles come from the catalog, never from this panel. */
+.excalidraw .default-sidebar-trigger,
+.excalidraw .App-menu__left {
   display: none;
 }
 
-/* Hide the social group and the two dividers that frame it. */
+/* The main menu stays until Chalkline has its own export (#97), since Export
+   image lives there. Hide its social group and the two dividers that frame it. */
 .excalidraw
   .dropdown-menu-container
   > .dropdown-menu-group:has(
@@ -32,15 +38,18 @@
   display: none;
 }
 
-.board-canvas {
-  --board-dot-spacing: clamp(16px, 2.5vw, 25px);
-  background-color: var(--chalkline-color-canvas);
-  background-image: radial-gradient(circle, #283044 0.8px, transparent 1.1px);
-  background-size: var(--board-dot-spacing) var(--board-dot-spacing);
+/* Chalkline's ZoomControls replace Excalidraw's zoom buttons and take the
+   bottom-right corner from its help button. Undo/redo stay bottom left, and
+   the zoom and help shortcuts still work. */
+.excalidraw .zoom-actions,
+.excalidraw .help-icon {
+  display: none;
 }
 
-/* Keep shape properties clear of a toolbar on the left edge. Elsewhere, they
-   hug the left edge. */
-:has(> .floating-toolbar[data-left-edge='true']) .excalidraw .App-menu__left {
-  margin-left: 56px;
+/* In its phone layout Excalidraw keeps a 48px bottom toolbar, 14px from the
+   edge, with undo, redo, duplicate and delete. Lift the zoom controls above
+   it. The class is Excalidraw's own signal, so this follows its breakpoint
+   rather than ours. */
+.excalidraw--mobile ~ .board-zoom-controls {
+  bottom: 4.5rem;
 }

@@ -17,7 +17,7 @@ describe('TopBar', () => {
       />,
     )
 
-    expect(screen.getByAltText('Chalkline')).toBeDefined()
+    expect(screen.getByRole('img', { name: 'Chalkline' })).toBeDefined()
     expect(screen.getByText('architecture-team').className).toContain(
       'text-ink-muted',
     )

@@ -8,9 +8,13 @@ export interface Size {
   height: number
 }
 
+export interface Rect extends Point, Size {}
+
 export interface ToolbarLayout {
   bounds: Size
   toolbar: Size
+  /** Other board controls, in canvas coordinates, the toolbar must not cover. */
+  avoid?: readonly Rect[]
 }
 
 export type Orientation = 'vertical' | 'horizontal'
@@ -33,14 +37,73 @@ const clampAxis = (value: number, available: number, size: number): number => {
   return Math.min(Math.max(value, EDGE_MARGIN), max)
 }
 
-/** Keeps the toolbar inside the canvas, favouring the top-left if it can't fit. */
-export const clampPosition = (
+const overlaps = (position: Point, size: Size, rect: Rect): boolean =>
+  position.x < rect.x + rect.width + EDGE_MARGIN &&
+  rect.x - EDGE_MARGIN < position.x + size.width &&
+  position.y < rect.y + rect.height + EDGE_MARGIN &&
+  rect.y - EDGE_MARGIN < position.y + size.height
+
+/**
+ * Moves the toolbar the shortest distance that clears every area to avoid
+ * while staying inside the canvas. If nothing fits, it stays where it was.
+ */
+const avoidAreas = (
   position: Point,
-  { bounds, toolbar }: ToolbarLayout,
-): Point => ({
-  x: clampAxis(position.x, bounds.width, toolbar.width),
-  y: clampAxis(position.y, bounds.height, toolbar.height),
-})
+  { bounds, toolbar, avoid = [] }: ToolbarLayout,
+): Point => {
+  const blocking = avoid.find((rect) => overlaps(position, toolbar, rect))
+  if (!blocking) return position
+
+  const candidates: Point[] = [
+    { x: blocking.x - EDGE_MARGIN - toolbar.width, y: position.y },
+    { x: blocking.x + blocking.width + EDGE_MARGIN, y: position.y },
+    { x: position.x, y: blocking.y - EDGE_MARGIN - toolbar.height },
+    { x: position.x, y: blocking.y + blocking.height + EDGE_MARGIN },
+  ]
+  const fits = (candidate: Point) =>
+    candidate.x >= EDGE_MARGIN &&
+    candidate.y >= EDGE_MARGIN &&
+    candidate.x + toolbar.width <= bounds.width - EDGE_MARGIN &&
+    candidate.y + toolbar.height <= bounds.height - EDGE_MARGIN &&
+    avoid.every((rect) => !overlaps(candidate, toolbar, rect))
+  const maxX = bounds.width - toolbar.width - EDGE_MARGIN
+  const maxY = bounds.height - toolbar.height - EDGE_MARGIN
+  // A toolbar runs along the edges parallel to its long side: top or bottom
+  // when horizontal, left or right when vertical. Touching a crossing edge in
+  // a corner doesn't count.
+  const horizontal = toolbar.width >= toolbar.height
+  const edges = ({ x, y }: Point) =>
+    horizontal
+      ? ([y <= EDGE_MARGIN, y >= maxY] as const)
+      : ([x <= EDGE_MARGIN, x >= maxX] as const)
+  const docked = edges(position)
+  // A toolbar docked on an edge slides along it rather than leaving it.
+  const leavesEdge = (candidate: Point) =>
+    edges(candidate).some((onEdge, edge) => docked[edge] && !onEdge) ? 1 : 0
+  const distance = (candidate: Point) =>
+    Math.abs(candidate.x - position.x) + Math.abs(candidate.y - position.y)
+
+  return (
+    candidates
+      .filter(fits)
+      .sort(
+        (a, b) => leavesEdge(a) - leavesEdge(b) || distance(a) - distance(b),
+      )[0] ?? position
+  )
+}
+
+/**
+ * Keeps the toolbar inside the canvas, favouring the top-left if it can't
+ * fit, and off any other board controls in `avoid`.
+ */
+export const clampPosition = (position: Point, layout: ToolbarLayout): Point =>
+  avoidAreas(
+    {
+      x: clampAxis(position.x, layout.bounds.width, layout.toolbar.width),
+      y: clampAxis(position.y, layout.bounds.height, layout.toolbar.height),
+    },
+    layout,
+  )
 
 /** Vertically centred near the left edge of the canvas. */
 export const defaultPosition = (layout: ToolbarLayout): Point =>
