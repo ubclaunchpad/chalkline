@@ -44,3 +44,21 @@
 :has(> .floating-toolbar[data-left-edge='true']) .excalidraw .App-menu__left {
   margin-left: 56px;
 }
+
+/* BackToDiagram replaces the immediate, non-dismissible off-canvas button. */
+.excalidraw .scroll-back-to-content {
+  display: none;
+}
+
+/* The selection hint shares the toast's top row on small canvases. */
+.board-canvas:has(.diagram-return > *) .excalidraw .HintViewer {
+  display: none;
+}
+
+/* Only the desktop layout keeps the main menu at the top left. */
+.board-canvas:has(.excalidraw:not(.excalidraw--mobile)):has(
+    > [data-return-corner='left']
+  )
+  .diagram-return {
+  left: 4rem;
+}

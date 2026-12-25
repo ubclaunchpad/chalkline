@@ -4,6 +4,7 @@ import '@excalidraw/excalidraw/index.css'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { ComponentCards } from './cards/ComponentCards'
 import { DEFAULT_THEME } from './design/theme'
+import { BackToDiagram } from './layout/BackToDiagram'
 import { BoardLayout } from './layout/BoardLayout'
 import { TopBar } from './layout/TopBar'
 import { loadIdentity, saveIdentity } from './presence/identity'
@@ -148,6 +149,7 @@ function BoardCanvas() {
           }}
           UIOptions={{ canvasActions: { changeViewBackgroundColor: false } }}
         />
+        <BackToDiagram api={excalidrawApi} />
         <FloatingToolbar
           api={excalidrawApi}
           componentsOpen={componentsOpen}

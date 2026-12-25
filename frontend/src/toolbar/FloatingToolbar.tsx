@@ -182,6 +182,19 @@ export function FloatingToolbar({
     : `repeat(${String(fitLines(available))}, ${String(CONTROL_SIZE)}px)`
   const controlClass = isCollapsed ? 'hidden' : CONTROL_CLASS
 
+  // The return toast needs 224 × 64 including margins. If neither top
+  // corner is clear, use the space above the footer.
+  const coversTopRight =
+    layout &&
+    position &&
+    position.y < 64 &&
+    position.x + layout.toolbar.width > layout.bounds.width - 224
+  const returnCorner = coversTopRight
+    ? position.x >= 224
+      ? 'left'
+      : 'bottom'
+    : undefined
+
   const pastMiddle =
     layout &&
     position &&
@@ -209,6 +222,7 @@ export function FloatingToolbar({
       aria-orientation={orientation}
       data-collapsed={isCollapsed}
       data-left-edge={isOnLeftEdge}
+      data-return-corner={returnCorner}
       className={`floating-toolbar absolute top-0 left-0 z-10 flex rounded-xl border border-border bg-surface-raised p-1 shadow-lg ${
         position ? '' : 'invisible'
       }`}

@@ -40,3 +40,14 @@
     animation: none;
   }
 }
+
+/* A docked toolbar keeps its position while the return toast is visible. */
+.board-canvas:has(> [data-return-corner='left']) .diagram-return {
+  right: auto;
+  left: 0.75rem;
+}
+
+.board-canvas:has(> [data-return-corner='bottom']) .diagram-return {
+  top: auto;
+  bottom: 4.5rem;
+}
