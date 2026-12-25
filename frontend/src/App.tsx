@@ -28,6 +28,7 @@ import {
 import { useSceneSync } from './realtime/useSceneSync'
 import { AccessRefused } from './sharing/AccessRefused'
 import { isObjectOnThisBoard, objectLink } from './sharing/objectLinks'
+import { ShareButton } from './sharing/ShareButton'
 import { ViewOnlyBadge } from './sharing/ViewOnlyBadge'
 import { Sidebar } from './sidebar/Sidebar'
 import { useCanvasDropHandlers } from './sidebar/useCanvasDrop'
@@ -110,6 +111,7 @@ function BoardCanvas() {
           componentsOpen={componentsOpen}
           onToggleComponents={toggleComponents}
           componentsButtonRef={componentsButtonRef}
+          actions={<ShareButton />}
           status={
             <>
               <ConnectionStatus />

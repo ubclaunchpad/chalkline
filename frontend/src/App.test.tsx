@@ -194,7 +194,11 @@ describe('App scene synchronization', () => {
     expect(screen.getByAltText('Chalkline')).toBeDefined()
     expect(screen.getByText('team')).toBeDefined()
     expect(screen.getByRole('status').textContent).toBe('Connecting…')
-    expect(screen.queryByRole('button', { name: /share/i })).toBeNull()
+    // Disabled until the server says what this page may do.
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: /share/i })
+        .disabled,
+    ).toBe(true)
     expect(screen.queryByRole('button', { name: /export/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /theme/i })).toBeNull()
   })
