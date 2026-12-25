@@ -56,12 +56,29 @@ func joinBoard(t *testing.T, url string) (*websocket.Conn, string, []json.RawMes
 	return conn, id, snapshot
 }
 
+// testClaim is the edit key of every board the tests create, so all their
+// clients can edit.
+var testClaim = testKey(7).encode()
+
+func claimHello(claim string) message { return helloMessage("claim", claim) }
+func keyHello(key string) message     { return helloMessage("key", key) }
+
+func helloMessage(field, value string) message {
+	data, _ := json.Marshal(map[string]string{"type": "hello", field: value})
+	return message{kind: websocket.MessageText, data: data}
+}
+
 // dial joins a board and reads its welcome, snapshot and first roster. It
 // returns errors instead of failing the test, so goroutines other than the
 // test's can use it.
 func dial(ctx context.Context, url string) (*websocket.Conn, string, []json.RawMessage, []string, error) {
 	conn, _, err := websocket.Dial(ctx, url, nil)
 	if err != nil {
+		return nil, "", nil, nil, err
+	}
+	greeting := claimHello(testClaim)
+	if err := conn.Write(ctx, greeting.kind, greeting.data); err != nil {
+		_ = conn.CloseNow()
 		return nil, "", nil, nil, err
 	}
 	// The library's default read limit is 32 KiB. Snapshots can reach 1 MiB,

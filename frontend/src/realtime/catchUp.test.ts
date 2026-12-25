@@ -6,7 +6,7 @@ import {
   type SceneReceiver,
 } from './catchUp'
 import { connectToBoard, type BoardConnection } from './connection'
-import { FakeWebSocket } from './fakeWebSocket'
+import { fakeBoardKeys, FakeWebSocket } from './fakeWebSocket'
 
 type Elements = readonly OrderedExcalidrawElement[]
 
@@ -29,7 +29,7 @@ function latestSocket(): FakeWebSocket {
 // Opens the socket and sends welcome, as the server does on every join.
 function serverAccepts(socket: FakeWebSocket) {
   socket.serverOpens()
-  socket.serverSends({ type: 'welcome', clientId: 'c_1' })
+  socket.serverSends({ type: 'welcome', clientId: 'c_1', access: 'edit' })
 }
 
 function recordingReceiver() {
@@ -48,7 +48,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.stubGlobal('WebSocket', FakeWebSocket)
   vi.stubGlobal('window', { location: { href: 'http://localhost:5173/' } })
-  connection = connectToBoard('demo')
+  connection = connectToBoard('demo', fakeBoardKeys)
 })
 
 afterEach(() => {
@@ -58,6 +58,18 @@ afterEach(() => {
 })
 
 describe('trackCatchUp readiness', () => {
+  it('is refused, not reconnecting, when the server turns the link away', () => {
+    const catchUp = trackCatchUp(connection)
+    const socket = latestSocket()
+    serverAccepts(socket)
+    catchUp.attach(recordingReceiver().receiver)
+    socket.serverSends({ type: 'snapshot', elements: [] })
+
+    socket.serverRefuses()
+
+    expect(catchUp.readiness()).toBe('refused')
+  })
+
   it('stays catching up after open and welcome until a snapshot is applied', () => {
     const catchUp = trackCatchUp(connection)
     const { receiver } = recordingReceiver()

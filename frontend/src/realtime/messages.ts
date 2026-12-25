@@ -1,6 +1,11 @@
 import type { OrderedExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 
-// Browser -> Server
+// Browser -> Server, always first on a connection. `key` comes from a link.
+// `claim` is this browser's own edit key, and creates the board if it is new.
+export type HelloMessage =
+  { type: 'hello'; key: string } | { type: 'hello'; claim: string }
+
+// Browser -> Server, after `hello`
 export type ClientMessage =
   | { type: 'change'; elements: readonly OrderedExcalidrawElement[] }
   | { type: 'cursor'; x: number; y: number; name: string; color: string }
@@ -8,7 +13,13 @@ export type ClientMessage =
 // Server -> Browser
 // The server adds `from` to every change and cursor it passes on.
 export type ServerMessage =
-  | { type: 'welcome'; clientId: string }
+  // `viewKey` is sent only to editors of a board that has keys.
+  | {
+      type: 'welcome'
+      clientId: string
+      access: 'edit' | 'view'
+      viewKey?: string
+    }
   // The room's whole board, sent once per connection after `welcome`.
   // Deleted elements are included with `isDeleted: true`.
   | { type: 'snapshot'; elements: readonly OrderedExcalidrawElement[] }
@@ -51,8 +62,18 @@ export function parseServerMessage(text: string): ServerMessage | null {
 
   switch (data.type) {
     case 'welcome':
-      if (typeof data.clientId !== 'string') return null
-      return { type: 'welcome', clientId: data.clientId }
+      if (
+        typeof data.clientId !== 'string' ||
+        (data.access !== 'edit' && data.access !== 'view')
+      ) {
+        return null
+      }
+      return {
+        type: 'welcome',
+        clientId: data.clientId,
+        access: data.access,
+        ...(typeof data.viewKey === 'string' && { viewKey: data.viewKey }),
+      }
 
     case 'snapshot':
       // Like change, we check the array and trust the server for its contents.

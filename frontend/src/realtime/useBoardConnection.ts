@@ -4,6 +4,7 @@ import {
   useContext,
   useSyncExternalStore,
 } from 'react'
+import type { BoardAccess } from './boardKeys'
 import type { BoardCatchUp, BoardReadiness } from './catchUp'
 import type { BoardConnection, ConnectionStatus } from './connection'
 
@@ -68,6 +69,21 @@ export function useConnectionStatus(): ConnectionStatus {
   )
 }
 
+/**
+ * Returns what this page may do on the board and the keys it can share,
+ * re-rendering when that changes. It is `null` until the server has decided and
+ * after a refusal. Throws outside a `BoardConnectionProvider`.
+ */
+export function useBoardAccess(): BoardAccess | null {
+  const connection = useBoardConnection()
+  const subscribe = useCallback(
+    (onChange: () => void) =>
+      connection ? connection.onAccess(onChange) : () => undefined,
+    [connection],
+  )
+  return useSyncExternalStore(subscribe, () => connection?.access() ?? null)
+}
+
 export const BoardCatchUpContext = createContext<
   BoardCatchUp | null | undefined
 >(undefined)
@@ -88,8 +104,9 @@ export function useBoardCatchUp(): BoardCatchUp | null {
 
 /**
  * Returns whether the board has caught up with its room, re-rendering when
- * that changes. Only `ready` means editing is safe. It is `connecting` before
- * the provider has connected.
+ * that changes. Only `ready` means the board is safe to edit, which also needs
+ * edit access (`useBoardAccess`). It is `connecting` before the provider has
+ * connected.
  */
 export function useBoardReadiness(): BoardReadiness {
   const catchUp = useBoardCatchUp()

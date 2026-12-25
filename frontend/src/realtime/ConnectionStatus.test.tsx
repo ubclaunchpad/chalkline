@@ -34,7 +34,7 @@ function renderStatus() {
 // What the server sends on every join: welcome, then the board.
 function serverJoins(socket: FakeWebSocket) {
   socket.serverOpens()
-  socket.serverSends({ type: 'welcome', clientId: 'c_1' })
+  socket.serverSends({ type: 'welcome', clientId: 'c_1', access: 'edit' })
   socket.serverSends({ type: 'snapshot', elements: [] })
 }
 
@@ -74,7 +74,11 @@ describe('ConnectionStatus', () => {
 
     act(() => {
       latestSocket().serverOpens()
-      latestSocket().serverSends({ type: 'welcome', clientId: 'c_1' })
+      latestSocket().serverSends({
+        type: 'welcome',
+        clientId: 'c_1',
+        access: 'edit',
+      })
     })
 
     const status = screen.getByRole('status')
@@ -96,6 +100,17 @@ describe('ConnectionStatus', () => {
     expect(status.querySelector('[aria-hidden="true"]')?.className).toContain(
       'bg-success',
     )
+  })
+
+  it('shows no access when the link is refused', () => {
+    renderStatus()
+
+    act(() => {
+      latestSocket().serverOpens()
+      latestSocket().serverRefuses()
+    })
+
+    expect(screen.getByRole('status').textContent).toBe('No access')
   })
 
   it('shows reconnecting after a drop, then catches up again', () => {

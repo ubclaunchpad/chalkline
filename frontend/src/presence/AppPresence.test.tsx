@@ -152,6 +152,7 @@ describe('App presence integration', () => {
       FakeWebSocket.instances[0].serverSends({
         type: 'welcome',
         clientId: 'self',
+        access: 'edit',
       })
     })
     expect(screen.getByLabelText('Local person (you)')).toBeTruthy()
