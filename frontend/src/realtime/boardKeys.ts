@@ -62,10 +62,11 @@ function addressKey(): string | null {
   return key === null || key === '' ? null : key
 }
 
-function showKeyInAddress(key: string) {
+/** Puts `key` in the page address, or takes out the one there if it's `null`. */
+function showKeyInAddress(key: string | null) {
   if (addressKey() === key) return
   const url = new URL(window.location.href)
-  url.hash = `key=${key}`
+  url.hash = key === null ? '' : `key=${key}`
   // Unlike setting location.hash, this doesn't trigger `hashchange`.
   window.history.replaceState(window.history.state, '', url)
 }
@@ -104,8 +105,13 @@ export function createBoardKeys(boardId: string): BoardKeys {
     accepted({ access, viewKey }) {
       // Never save a view key: it would replace a saved edit key.
       if (access === 'view') return { level: 'view', viewKey: presented }
-      // A board without keys. Nothing here is worth sharing or saving.
-      if (viewKey === undefined) return { level: 'edit' }
+      if (viewKey === undefined) {
+        // A board without keys. A key in the address belongs to another board,
+        // left there when someone changed the board name by hand. Copying this
+        // address would share that board's key.
+        showKeyInAddress(null)
+        return { level: 'edit' }
+      }
       saveKey(boardId, presented)
       showKeyInAddress(presented)
       return { level: 'edit', editKey: presented, viewKey }

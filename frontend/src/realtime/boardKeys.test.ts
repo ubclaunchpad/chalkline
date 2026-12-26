@@ -129,10 +129,18 @@ describe('what is kept', () => {
     expect(window.location.hash).toBe(`#key=${OTHER_KEY}`)
   })
 
-  it('changes nothing on a board without keys', () => {
-    const access = visit(`#key=${OTHER_KEY}`).accepted(openBoard)
-    expect(access).toEqual({ level: 'edit' })
+  it("clears another board's key from the address of a board without keys", () => {
+    const keys = visit(`#key=${OTHER_KEY}`)
+    const entries = window.history.length
+    expect(keys.accepted(openBoard)).toEqual({ level: 'edit' })
+    expect(window.location.href).toBe(`${window.location.origin}/?board=team`)
+    expect(window.history.length).toBe(entries)
     expect(saved()).toBeNull()
+  })
+
+  it('leaves the rest of the address alone on a board without keys', () => {
+    visit('#section').accepted(openBoard)
+    expect(window.location.hash).toBe('#section')
   })
 })
 
