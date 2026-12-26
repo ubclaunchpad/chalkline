@@ -120,8 +120,9 @@ can edit it. That is the case for `demo` and every board made before share links
 See the [protocol](protocol.md#who-can-open-a-board) for the access rules.
 
 - The server reads the hashes from PostgreSQL on every connection. While the
-  database is down, nobody can join or reconnect to a board except `demo`, but
-  people already connected stay.
+  database is down, nobody can join or reconnect to a board, but people already
+  connected stay. `demo` skips the key check but still loads its shapes from
+  PostgreSQL, so it opens only if the server already has it in memory.
 - **Rolling back the server opens every board**, because older versions don't check
   keys. The hashes are kept, so protection returns with the newer version. Boards
   first saved in between have no keys.
