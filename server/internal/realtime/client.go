@@ -29,6 +29,7 @@ type Client struct {
 	conn     *websocket.Conn // Used by this client's read and write loops.
 	outgoing chan message    // Messages queued for this browser, not received from it.
 	cancel   context.CancelFunc
+	access   accessLevel // Set before the client joins, then never changed.
 
 	// Only the newest roster matters, so at most one roster marker waits in
 	// outgoing. Without this, a burst of departures queues one roster per
@@ -96,6 +97,10 @@ func (c *Client) readLoop(ctx context.Context, room *Room) {
 		}
 		if p.kind == "cursor" {
 			room.broadcast(c, p.encoded)
+			continue
+		}
+		if c.access != accessEdit {
+			c.enqueue(errorMessage(&protocolError{code: codeForbidden, message: "this link is view-only"}, p.batchID))
 			continue
 		}
 		room.applyChange(c, p)

@@ -11,12 +11,13 @@ type Elements = readonly OrderedExcalidrawElement[]
  * - `catching-up`: the socket is open but its snapshot hasn't been applied.
  * - `ready`: the snapshot is on the board; editing is safe.
  * - `reconnecting`: the socket dropped after the board was ready once.
+ * - `refused`: the server turned this link away. Nothing will be retried.
  *
- * Only `ready` allows editing. Readiness is temporary page state and never
+ * Only `ready` allows editing, and only with edit access. Readiness is temporary page state and never
  * part of the shared board.
  */
 export type BoardReadiness =
-  'connecting' | 'catching-up' | 'ready' | 'reconnecting'
+  'connecting' | 'catching-up' | 'ready' | 'reconnecting' | 'refused'
 
 /** Puts room data on the board. Scene sync implements this. */
 export interface SceneReceiver {
@@ -110,6 +111,10 @@ export function trackCatchUp(connection: BoardConnection): BoardCatchUp {
       return
     }
     forgetSocket()
+    if (status === 'refused') {
+      setReadiness('refused')
+      return
+    }
     setReadiness(hasBeenReady ? 'reconnecting' : 'connecting')
   })
 

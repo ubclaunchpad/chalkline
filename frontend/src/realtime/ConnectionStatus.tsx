@@ -6,6 +6,7 @@ const appearance: Record<BoardReadiness, { label: string; dot: string }> = {
   'catching-up': { label: 'Catching up…', dot: 'bg-warning' },
   ready: { label: 'Connected', dot: 'bg-success' },
   reconnecting: { label: 'Reconnecting…', dot: 'bg-danger' },
+  refused: { label: 'No access', dot: 'bg-danger' },
 }
 
 /**

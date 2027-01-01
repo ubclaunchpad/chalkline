@@ -13,6 +13,7 @@ import (
 
 const (
 	maxMessageBytes = 1 << 20   // 1 MiB, measured before adding the sender ID.
+	maxHelloBytes   = 4 << 10   // 4 KiB. A real hello is under 100 bytes.
 	maxSafeInteger  = 1<<53 - 1 // Largest whole number JavaScript stores exactly.
 )
 
@@ -40,6 +41,41 @@ func shortID(id string) string {
 		count++
 	}
 	return id
+}
+
+// parseHello reads a connection's first message. A damaged key is allowed
+// through, because it still opens a board without keys. A damaged claim is not:
+// browsers never send one, and it could not become a board's edit key.
+func parseHello(kind websocket.MessageType, data []byte) (hello, error) {
+	var fields map[string]json.RawMessage
+	if kind != websocket.MessageText || !utf8.Valid(data) || json.Unmarshal(data, &fields) != nil {
+		return hello{}, errors.New("first message must be a JSON hello")
+	}
+	var messageType string
+	if json.Unmarshal(fields["type"], &messageType) != nil || messageType != "hello" {
+		return hello{}, errors.New("first message must be a JSON hello")
+	}
+	key, hasKey := fields["key"]
+	claim, hasClaim := fields["claim"]
+	if hasKey == hasClaim {
+		return hello{}, errors.New("hello needs exactly one of key and claim")
+	}
+	if hasKey {
+		// Decoding into a pointer tells null apart from an empty string.
+		var text *string
+		if json.Unmarshal(key, &text) != nil || text == nil {
+			return hello{}, errors.New("key must be text")
+		}
+		return hello{key: *text}, nil
+	}
+	var text string
+	if json.Unmarshal(claim, &text) != nil {
+		return hello{}, errors.New("claim must be text")
+	}
+	if _, ok := parseKey(text); !ok {
+		return hello{}, errors.New("claim is not a valid key")
+	}
+	return hello{claim: text}, nil
 }
 
 // prepared is a validated browser message.

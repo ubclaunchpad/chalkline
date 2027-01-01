@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CaptureUpdateAction, Excalidraw } from '@excalidraw/excalidraw'
 import '@excalidraw/excalidraw/index.css'
-import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
+import type {
+  ExcalidrawImperativeAPI,
+  ExcalidrawProps,
+} from '@excalidraw/excalidraw/types'
 import { ComponentCards } from './cards/ComponentCards'
 import { DEFAULT_THEME } from './design/theme'
 import { BoardLayout } from './layout/BoardLayout'
@@ -17,11 +20,16 @@ import { BoardConnectionProvider } from './realtime/BoardConnectionProvider'
 import { ConnectionStatus } from './realtime/ConnectionStatus'
 import {
   getBoardId,
+  useBoardAccess,
   useBoardCatchUp,
   useBoardConnection,
   useBoardReadiness,
 } from './realtime/useBoardConnection'
 import { useSceneSync } from './realtime/useSceneSync'
+import { AccessRefused } from './sharing/AccessRefused'
+import { isObjectOnThisBoard, objectLink } from './sharing/objectLinks'
+import { ShareButton } from './sharing/ShareButton'
+import { ViewOnlyBadge } from './sharing/ViewOnlyBadge'
 import { Sidebar } from './sidebar/Sidebar'
 import { useCanvasDropHandlers } from './sidebar/useCanvasDrop'
 import { focusBoard } from './toolbar/excalidrawAdapter'
@@ -31,8 +39,11 @@ function BoardCanvas() {
   const connection = useBoardConnection()
   const catchUp = useBoardCatchUp()
   // Editing waits until the room's board is on screen, so edits can't be
-  // made against a blank or stale board and then lost.
-  const canEdit = useBoardReadiness() === 'ready'
+  // made against a blank or stale board and then lost. Viewers never can.
+  const readiness = useBoardReadiness()
+  const access = useBoardAccess()
+  const canEdit = readiness === 'ready' && access?.level === 'edit'
+  const refused = readiness === 'refused'
   const [excalidrawApi, setExcalidrawApi] =
     useState<ExcalidrawImperativeAPI | null>(null)
   const [identity, setIdentity] = useState(loadIdentity)
@@ -79,6 +90,14 @@ function BoardCanvas() {
     excalidrawApi,
   )
 
+  // Object links carry no key, so following one would reload the page without
+  // access. Scroll to the object instead.
+  const openLink: ExcalidrawProps['onLinkOpen'] = (element, event) => {
+    if (!element.link || !isObjectOnThisBoard(element.link)) return
+    event.preventDefault()
+    excalidrawApi?.scrollToContent(element.link, { animate: true })
+  }
+
   const closeComponents = () => {
     setComponentsOpen(false)
     componentsButtonRef.current?.focus()
@@ -92,7 +111,13 @@ function BoardCanvas() {
           componentsOpen={componentsOpen}
           onToggleComponents={toggleComponents}
           componentsButtonRef={componentsButtonRef}
-          status={<ConnectionStatus />}
+          actions={<ShareButton />}
+          status={
+            <>
+              <ConnectionStatus />
+              {access?.level === 'view' && <ViewOnlyBadge />}
+            </>
+          }
           participants={
             identity ? (
               <ParticipantAvatars
@@ -136,6 +161,8 @@ function BoardCanvas() {
           onPointerUpdate={onPointerUpdate}
           theme={DEFAULT_THEME}
           viewModeEnabled={!canEdit}
+          generateLinkForSelection={objectLink}
+          onLinkOpen={openLink}
           onChange={(elements, appState) => {
             handleSceneChange(elements)
             panel.onSceneChange(elements, appState)
@@ -159,8 +186,9 @@ function BoardCanvas() {
           canvasRef={canvasRef}
           editable={canEdit}
         />
+        {refused && <AccessRefused />}
       </div>
-      {!identity && (
+      {!identity && !refused && (
         <NameDialog
           onClosed={focusCanvas}
           onSubmit={(next) => {

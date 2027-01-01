@@ -3,6 +3,7 @@ import type {
   ExcalidrawProps,
   SocketId,
 } from '@excalidraw/excalidraw/types'
+import type { ConnectionStatus } from '../realtime/connection'
 import type { ClientMessage, ServerMessage } from '../realtime/messages'
 import type { Identity } from './identity'
 import { COLORS, colorForName } from './identity'
@@ -14,10 +15,8 @@ export interface PresenceConnection {
     type: T,
     handler: (message: Extract<ServerMessage, { type: T }>) => void,
   ): () => void
-  status(): 'connecting' | 'open' | 'closed'
-  onStatus(
-    handler: (status: 'connecting' | 'open' | 'closed') => void,
-  ): () => void
+  status(): ConnectionStatus
+  onStatus(handler: (status: ConnectionStatus) => void): () => void
   clientId(): string | null
 }
 

@@ -26,6 +26,7 @@ beforeEach(() => {
 afterEach(() => {
   // Testing Library only cleans up on its own when Vitest globals are on.
   cleanup()
+  localStorage.clear()
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -54,6 +55,34 @@ describe('BoardConnectionProvider', () => {
     // Strict Mode ran setup, cleanup, setup: the first socket was closed.
     expect(FakeWebSocket.instances).toHaveLength(2)
     expect(openSockets()).toEqual([FakeWebSocket.instances[1]])
+  })
+
+  it('sends one hello, with one saved claim, under Strict Mode', () => {
+    render(<BoardConnectionProvider />, { reactStrictMode: true })
+    act(() => {
+      for (const socket of FakeWebSocket.instances) socket.serverOpens()
+    })
+
+    const [discarded, kept] = FakeWebSocket.instances
+    expect(discarded.sent).toEqual([])
+    expect(kept.sent).toEqual([
+      JSON.stringify({
+        type: 'hello',
+        claim: localStorage.getItem('chalkline.boardKey.team'),
+      }),
+    ])
+  })
+
+  it('reloads the page when the key in the address changes', () => {
+    const reload = vi.fn()
+    const { unmount } = render(<BoardConnectionProvider reload={reload} />)
+
+    window.dispatchEvent(new Event('hashchange'))
+    expect(reload).toHaveBeenCalledOnce()
+
+    unmount()
+    window.dispatchEvent(new Event('hashchange'))
+    expect(reload).toHaveBeenCalledOnce()
   })
 
   it('closes the connection for good when unmounted', () => {

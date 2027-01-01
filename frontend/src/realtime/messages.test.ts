@@ -3,8 +3,18 @@ import { parseServerMessage } from './messages'
 
 describe('parseServerMessage', () => {
   describe('valid messages', () => {
+    it("parses an editor's view key", () => {
+      const message = {
+        type: 'welcome',
+        clientId: 'c_7f3a',
+        access: 'edit',
+        viewKey: 'k',
+      }
+      expect(parseServerMessage(JSON.stringify(message))).toEqual(message)
+    })
+
     it('parses welcome', () => {
-      const message = { type: 'welcome', clientId: 'c_7f3a' }
+      const message = { type: 'welcome', clientId: 'c_7f3a', access: 'edit' }
       expect(parseServerMessage(JSON.stringify(message))).toEqual(message)
     })
 
@@ -89,8 +99,16 @@ describe('parseServerMessage', () => {
       ['an object with no type', '{}'],
       ['an unknown type', '{"type":"dance"}'],
       ['a type that is not a string', '{"type":1}'],
-      ['welcome without clientId', '{"type":"welcome"}'],
-      ['welcome with a numeric clientId', '{"type":"welcome","clientId":7}'],
+      ['welcome without clientId', '{"type":"welcome","access":"edit"}'],
+      ['welcome without access', '{"type":"welcome","clientId":"c_1"}'],
+      [
+        'welcome with unknown access',
+        '{"type":"welcome","clientId":"c_1","access":"admin"}',
+      ],
+      [
+        'welcome with a numeric clientId',
+        '{"type":"welcome","clientId":7,"access":"edit"}',
+      ],
       ['snapshot without elements', '{"type":"snapshot"}'],
       [
         'snapshot with elements that are not an array',

@@ -47,6 +47,9 @@ You don't need a database password. Useful commands inside `psql`:
 - This database is shared by everyone using the test site. Look, don't change.
   Ask Evan or Alan before editing or deleting anything; deleting rows breaks
   boards for everyone.
+- Never edit or clear `edit_key_hash` or `view_key_hash` in `boards`. They hold
+  hashes of the board's share links. A board where both are empty can be edited by
+  anyone.
 - Each deploy backs the database up first, in `/opt/chalkline/releases/backups/`
   on the server. Those backups live on the same machine, so they are not a
   substitute for care.

@@ -19,6 +19,8 @@ interface MockExcalidrawProps {
   theme?: 'dark' | 'light'
   initialData?: ExcalidrawProps['initialData']
   viewModeEnabled?: boolean
+  generateLinkForSelection?: ExcalidrawProps['generateLinkForSelection']
+  onLinkOpen?: ExcalidrawProps['onLinkOpen']
 }
 
 const mockExcalidraw = vi.hoisted(() => {
@@ -40,8 +42,12 @@ const mockExcalidraw = vi.hoisted(() => {
     viewBackgroundColor: 'transparent',
   }
 
+  const scrollToContent = vi.fn()
+
   return {
+    scrollToContent,
     api: {
+      scrollToContent,
       addFiles: () => undefined,
       getAppState: () => appState,
       getSceneElementsIncludingDeleted: () => scene,
@@ -65,6 +71,7 @@ const mockExcalidraw = vi.hoisted(() => {
       this.props = null
       this.apiRegistrations = 0
       updateScene.mockClear()
+      scrollToContent.mockClear()
     },
     setScene(elements: readonly OrderedExcalidrawElement[]) {
       scene = elements
@@ -141,9 +148,12 @@ const rectangle = ({
 })
 
 // What the server sends on every join: welcome, then the room's board.
-function serverJoins(elements: readonly OrderedExcalidrawElement[] = []) {
+function serverJoins(
+  elements: readonly OrderedExcalidrawElement[] = [],
+  access: 'edit' | 'view' = 'edit',
+) {
   socket().serverOpens()
-  socket().serverSends({ type: 'welcome', clientId: 'c_me' })
+  socket().serverSends({ type: 'welcome', clientId: 'c_me', access })
   socket().serverSends({ type: 'snapshot', elements })
 }
 
@@ -184,7 +194,11 @@ describe('App scene synchronization', () => {
     expect(screen.getByAltText('Chalkline')).toBeDefined()
     expect(screen.getByText('team')).toBeDefined()
     expect(screen.getByRole('status').textContent).toBe('Connecting…')
-    expect(screen.queryByRole('button', { name: /share/i })).toBeNull()
+    // Disabled until the server says what this page may do.
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: /share/i })
+        .disabled,
+    ).toBe(true)
     expect(screen.queryByRole('button', { name: /export/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /theme/i })).toBeNull()
   })
@@ -262,6 +276,7 @@ describe('App scene synchronization', () => {
     })
 
     expect(socket().sent).toEqual([
+      expect.stringContaining('"type":"hello"'),
       JSON.stringify({ type: 'change', elements: [local] }),
     ])
   })
@@ -311,7 +326,11 @@ describe('App catch-up', () => {
 
     act(() => {
       socket().serverOpens()
-      socket().serverSends({ type: 'welcome', clientId: 'c_me' })
+      socket().serverSends({
+        type: 'welcome',
+        clientId: 'c_me',
+        access: 'edit',
+      })
     })
     expect(mockExcalidraw.props?.viewModeEnabled).toBe(true)
     expect(addButtons().every((button) => button.disabled)).toBe(true)
@@ -369,5 +388,95 @@ describe('App catch-up', () => {
 
     expect(mockExcalidraw.props?.viewModeEnabled).toBe(true)
     expect(screen.getByRole('status').textContent).toBe('Reconnecting…')
+  })
+})
+
+describe('App access', () => {
+  const addButtons = () =>
+    screen.getAllByRole<HTMLButtonElement>('button', { name: /^Add / })
+
+  it('shows a viewer live edits with every editing tool disabled', () => {
+    render(<App />)
+    const live = rectangle({ id: 'live' })
+
+    act(() => {
+      serverJoins([], 'view')
+      socket().serverSends({ type: 'change', from: 'c_2', elements: [live] })
+    })
+
+    expect(screen.getByText('View only')).toBeDefined()
+    expect(screen.getByRole('status').textContent).toBe('Connected')
+    expect(mockExcalidraw.props?.viewModeEnabled).toBe(true)
+    expect(addButtons().every((button) => button.disabled)).toBe(true)
+    expect(mockExcalidraw.updateScene).toHaveBeenCalledWith({
+      elements: [live],
+      captureUpdate: 'NEVER',
+    })
+  })
+
+  it('never sends a change from a viewer', () => {
+    render(<App />)
+    const local = rectangle({ id: 'local' })
+
+    act(() => {
+      serverJoins([], 'view')
+      mockExcalidraw.props?.onChange?.([local], { selectedElementIds: {} })
+      vi.advanceTimersByTime(SCENE_SEND_INTERVAL_MS)
+    })
+
+    expect(socket().sent).toHaveLength(1) // Only hello.
+  })
+
+  it('shows editors no badge', () => {
+    render(<App />)
+    act(() => {
+      serverJoins()
+    })
+    expect(screen.queryByText('View only')).toBeNull()
+  })
+
+  it('explains a refused link, without asking for a name', () => {
+    localStorage.removeItem('chalkline.displayName')
+    HTMLDialogElement.prototype.showModal = () => undefined
+    HTMLDialogElement.prototype.close = () => undefined
+    render(<App />)
+    expect(screen.getByLabelText('Display name')).toBeDefined()
+
+    act(() => {
+      socket().serverOpens()
+      socket().serverRefuses()
+    })
+
+    expect(screen.getByRole('alert').textContent).toContain(
+      "This link doesn't open this board",
+    )
+    expect(screen.queryByLabelText('Display name')).toBeNull()
+    expect(mockExcalidraw.props?.viewModeEnabled).toBe(true)
+  })
+
+  it('scrolls to objects on this board and leaves other links alone', () => {
+    render(<App />)
+    const open = (link: string) => {
+      const event = new CustomEvent('excalidraw-link', { cancelable: true })
+      mockExcalidraw.props?.onLinkOpen?.(
+        { ...rectangle({ id: 'a' }), link, isDeleted: false },
+        event as unknown as Parameters<
+          NonNullable<ExcalidrawProps['onLinkOpen']>
+        >[1],
+      )
+      return event.defaultPrevented
+    }
+    const link = mockExcalidraw.props?.generateLinkForSelection?.(
+      'a',
+      'element',
+    )
+    if (!link) throw new Error('no object link was built')
+
+    expect(open(link)).toBe(true)
+    expect(mockExcalidraw.scrollToContent).toHaveBeenCalledWith(link, {
+      animate: true,
+    })
+    expect(open('https://example.com/')).toBe(false)
+    expect(mockExcalidraw.scrollToContent).toHaveBeenCalledOnce()
   })
 })

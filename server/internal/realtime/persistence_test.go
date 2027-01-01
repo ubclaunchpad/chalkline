@@ -23,13 +23,14 @@ import (
 type memoryPersistence struct {
 	mu          sync.Mutex
 	scenes      map[string]store.Snapshot
+	keys        map[string]store.KeyHashes // Boards only in scenes have no keys.
 	fail        bool
 	calls       chan struct{}
 	checkpoints chan struct{}
 }
 
 func newMemoryPersistence() *memoryPersistence {
-	return &memoryPersistence{scenes: map[string]store.Snapshot{}, calls: make(chan struct{}, 100), checkpoints: make(chan struct{}, 100)}
+	return &memoryPersistence{scenes: map[string]store.Snapshot{}, keys: map[string]store.KeyHashes{}, calls: make(chan struct{}, 100), checkpoints: make(chan struct{}, 100)}
 }
 func (m *memoryPersistence) LoadBoard(_ context.Context, id string) (store.Snapshot, error) {
 	m.mu.Lock()
@@ -39,6 +40,24 @@ func (m *memoryPersistence) LoadBoard(_ context.Context, id string) (store.Snaps
 		return s, store.ErrNotFound
 	}
 	return s, nil
+}
+func (m *memoryPersistence) LookupKeys(_ context.Context, id string) (store.KeyHashes, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	keys, claimed := m.keys[id]
+	if _, saved := m.scenes[id]; !claimed && !saved {
+		return store.KeyHashes{}, store.ErrNotFound
+	}
+	return keys, nil
+}
+func (m *memoryPersistence) ClaimBoard(ctx context.Context, id string, claim store.KeyHashes) (store.KeyHashes, error) {
+	if keys, err := m.LookupKeys(ctx, id); err == nil {
+		return keys, nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.keys[id] = claim
+	return claim, nil
 }
 func (m *memoryPersistence) AppendOperations(_ context.Context, id string, seq int64, batches []json.RawMessage) (int64, error) {
 	m.mu.Lock()
@@ -358,13 +377,7 @@ func TestTransientMessagesAndLoadFailure(t *testing.T) {
 	}
 	m.scenes["bad"] = store.Snapshot{Elements: json.RawMessage(`[null]`)}
 	_, ws = persistentServer(t, m, DefaultPersistenceConfig())
-	c, response, err := websocket.Dial(t.Context(), ws+"bad", nil)
-	if c != nil {
-		c.CloseNow()
-	}
-	if err == nil || response == nil || response.StatusCode != 503 {
-		t.Fatalf("invalid history did not reject join: %v", err)
-	}
+	expectClose(t, openSocket(t, ws+"bad", claimHello(testClaim)), closeUnavailable)
 }
 
 func TestShutdownTimeoutRetainsUncommittedWork(t *testing.T) {
